@@ -712,32 +712,32 @@ async def main():
                                         )
                                     )
 
-                                result_text = "\n".join(
-                                    content_to_text(
-                                        content
-                                    )
-                                    for content in result.content
-                                )
-
-                                if getattr(
-                                    result,
-                                    "is_error",
-                                    False
-                                ):
-
-                                    failed_tool_signatures[
-                                        tool_signature
-                                    ] = (
-                                        failed_tool_signatures.get(
-                                            tool_signature,
-                                            0
-                                        ) + 1
+                                    result_text = "\n".join(
+                                        content_to_text(
+                                            content
+                                        )
+                                        for content in result.content
                                     )
 
-                                    result_text = (
-                                        "KONNECT TOOL ERROR:\n"
-                                        + result_text
-                                    )
+                                    if getattr(
+                                        result,
+                                        "is_error",
+                                        False
+                                    ):
+
+                                        failed_tool_signatures[
+                                            tool_signature
+                                        ] = (
+                                            failed_tool_signatures.get(
+                                                tool_signature,
+                                                0
+                                            ) + 1
+                                        )
+
+                                        result_text = (
+                                            "KONNECT TOOL ERROR:\n"
+                                            + result_text
+                                        )
 
                             except Exception as error:
 
