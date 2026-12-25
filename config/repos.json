@@ -1,0 +1,6 @@
+[
+  {"name": "Aerora Platform", "path": ".", "area": "platform"},
+  {"name": "Aerora NabhNavic GCS", "path": "../aerora-nabhnavic-gcs", "github": "Narendra2212/aerora-nabhnavic-gcs", "area": "gcs",
+   "note": "Built on QGroundControl (Apache-2.0 or GPL-3.0). Confirm the licence terms before you distribute it."},
+  {"name": "DGCA certification", "path": "../Aerora_dynamics_DGCA_drone_certification", "github": "Narendra2212/Aerora_dynamics_DGCA_drone_certification", "area": "certification"}
+]

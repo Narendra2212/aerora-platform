@@ -1,0 +1,90 @@
+{
+  "kicad": {
+    "label": "KiCad (Konnect)", "area": "pcb",
+    "about": "Reads and edits the board that is open in KiCad.",
+    "setup": "Needs KiCad 10 open with its API enabled, and konnect.exe. Set your own paths in connectors.local.json.",
+    "command": "C:\\aerora\\kicad-ai\\konnect-bin\\konnect.exe",
+    "args": ["--config", "C:\\aerora\\kicad-ai\\konnect-bin\\konnect.toml"],
+    "timeout": 900,
+    "policy": {
+      "read": ["get_*", "list_*", "query_*", "score_placement", "check_clearance", "check_bom_health", "run_drc", "run_erc", "validate_for_manufacturing"],
+      "critical": ["export_manufacturing_package", "export_gerber", "update_pcb_from_schematic"]
+    },
+    "actions": [
+      {"label": "Project info", "tool": "get_project_info"},
+      {"label": "Design rule violations", "tool": "get_drc_violations"},
+      {"label": "Score placement", "tool": "score_placement"}
+    ]
+  },
+  "fusion": {
+    "label": "Fusion (Aerora add-in)", "area": "cad",
+    "about": "Sketches, features, joints, measurements and STEP/STL export in the open Fusion design.",
+    "setup": "Install engines/fusion-local/addin in Fusion and run it. Create the server's own Python environment as described in docs/SETUP.md.",
+    "command": "${workspace}/engines/fusion-local/.venv/Scripts/fusion-mcp.exe",
+    "timeout": 70,
+    "policy": {
+      "read": ["list_components", "list_joints", "list_rigid_groups", "get_design_info", "get_body_info", "measure", "check_interference", "screenshot"],
+      "critical": ["execute_python", "batch", "delete_*"]
+    },
+    "actions": [
+      {"label": "Design info", "tool": "get_design_info"},
+      {"label": "List components", "tool": "list_components"},
+      {"label": "Overlap check (approximate)", "tool": "check_interference"}
+    ]
+  },
+  "fusion-official": {
+    "label": "Fusion (Autodesk's own server)", "area": "cad", "enabled": false,
+    "about": "Autodesk's built-in MCP server. Prefer it once it is tested on your machine.",
+    "setup": "In Fusion, turn it on under Preferences > General > API, then put the address it shows in connectors.local.json as \"url\" and set \"enabled\": true.",
+    "url": "", "timeout": 300, "policy": {}
+  },
+  "simulink": {
+    "label": "Simulink agent (Aerora)", "area": "firmware",
+    "about": "Finds blocks, checks timing, and edits the flight model with a backup and a read-back check on every change.",
+    "setup": "Needs MATLAB with Simulink and the matlabengine Python package. Set AERORA_MODEL_PATH to a copy of the model, not the master.",
+    "command": "${python}",
+    "args": ["${workspace}/engines/matlab/mcp_server.py", "--model-path", "%AERORA_MODEL_PATH%", "--backup-dir", "${workspace}/engines/matlab/backups"],
+    "cwd": "${workspace}/engines/matlab",
+    "timeout": 1800,
+    "policy": {
+      "read": ["find_*", "get_*", "create_model_snapshot", "verify_codegen_artifacts"],
+      "critical": [{"tool": "*", "args": {"critical_ack": true}}, "delete_*"]
+    },
+    "actions": [
+      {"label": "Solver settings", "tool": "get_solver_info"},
+      {"label": "Back up model", "tool": "backup_model"}
+    ]
+  },
+  "matlab": {
+    "label": "MATLAB (MathWorks' own server)", "area": "firmware",
+    "about": "Runs MATLAB code, scripts and test files, and checks code quality.",
+    "setup": "Download matlab-mcp-server from github.com/matlab/matlab-mcp-server and put it on PATH. Needs MATLAB R2021a or later.",
+    "command": "matlab-mcp-server",
+    "args": ["--matlab-session-mode=auto", "--disable-telemetry=true"],
+    "timeout": 1800,
+    "policy": {"read": ["detect_matlab_toolboxes", "check_matlab_code"], "critical": ["evaluate_matlab_code"]},
+    "actions": [{"label": "Installed toolboxes", "tool": "detect_matlab_toolboxes"}]
+  },
+  "simulation": {
+    "label": "Isaac Sim and vision (AWS)", "area": "simulation",
+    "about": "Scenes, synthetic data, training, evaluation and model export on the GPU worker.",
+    "setup": "Needs the AWS CLI with the aerora-adp24 profile. Starting the worker costs money until it is stopped.",
+    "command": "${python}", "args": ["-m", "aerora_mcp.server"], "cwd": "${workspace}/engines/simulation",
+    "env_from": ["AERORA_AWS_PROFILE", "AERORA_AWS_REGION", "AERORA_WORKER_INSTANCE", "AERORA_S3_BUCKET", "AWS_CONFIG_FILE", "AWS_SHARED_CREDENTIALS_FILE"],
+    "timeout": 3700,
+    "policy": {
+      "read": ["aerora_status", "adp24_task_status", "aws_artifacts", {"tool": "adp24_worker", "args": {"action": "state"}}],
+      "critical": [{"tool": "adp24_worker", "args": {"action": ["start", "stop"]}}]
+    },
+    "actions": [
+      {"label": "Check AWS setup", "tool": "aerora_status"},
+      {"label": "Worker state", "tool": "adp24_worker", "args": {"action": "state"}},
+      {"label": "Cost report", "tool": "adp24_cost", "args": {"action": "report"}},
+      {"label": "Start GPU worker", "tool": "adp24_worker", "args": {"action": "start"}},
+      {"label": "Turn on idle auto-stop", "tool": "adp24_cost", "args": {"action": "install_autostop"}},
+      {"label": "Generate dataset (smoke test)", "tool": "adp24_run_task", "args": {"task": "pipeline", "smoke": true}},
+      {"label": "Train model (smoke test)", "tool": "adp24_run_task", "args": {"task": "train", "smoke": true}},
+      {"label": "Stop GPU worker", "tool": "adp24_worker", "args": {"action": "stop"}}
+    ]
+  }
+}

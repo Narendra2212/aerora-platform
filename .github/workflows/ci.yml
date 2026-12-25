@@ -1,0 +1,42 @@
+name: CI
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13"}
+      - run: pip install -e ".[dev]" boto3 anthropic
+      - run: python -m pytest -q
+      - run: python -m pytest -q engines/kicad
+      - run: python -m pytest -q --ignore=next --ignore=test_real_matlab.py
+        working-directory: engines/matlab
+  windows-app:
+    needs: test
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13"}
+      - run: pip install -e ".[desktop,dev]"
+      - run: pyinstaller --noconfirm --distpath ../dist --workpath ../build aerora.spec
+        working-directory: packaging
+      - run: python tools/smoke_test.py dist/Aerora
+      - run: choco install innosetup -y --no-progress
+      - run: '& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" packaging\installer.iss'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Aerora-Setup
+          path: dist/Aerora-Setup.exe
+          if-no-files-found: error

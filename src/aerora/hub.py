@@ -1,0 +1,255 @@
+"""Connects to engineering tools over MCP and runs calls through the approval policy."""
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import shutil
+import sys
+import tempfile
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+import jsonschema
+from mcp import ClientSession, MCPError, StdioServerParameters
+from mcp.client.stdio import stdio_client
+from mcp.client.streamable_http import create_mcp_http_client, streamable_http_client
+from mcp.types import CONNECTION_CLOSED, REQUEST_TIMEOUT
+
+from .policy import classify
+from .store import RuleError, Store, is_human, now
+
+START_TIMEOUT = 60
+MAX_RESULT = 200_000
+
+
+class Connector:
+    """One live MCP session. The session lives in its own task, because the SDK
+    requires a connection to be opened and closed by the same task."""
+
+    def __init__(self, cid, cfg, expand):
+        self.id, self.cfg, self.expand = cid, cfg, expand
+        self.state, self.error, self.tools, self._stderr = "off", "", {}, ""
+        self._session = self._task = self._stop = None
+        self._lifecycle = asyncio.Lock()
+        self.busy = asyncio.Lock()  # CAD and MATLAB sessions are stateful: one call at a time
+
+    @asynccontextmanager
+    async def _transport(self):
+        cfg = self.cfg
+        if cfg.get("url"):
+            env = cfg.get("token_env")
+            if env and not os.environ.get(env):
+                raise RuleError(f"Set the {env} environment variable first")
+            headers = {"Authorization": f"Bearer {os.environ[env]}"} if env else {}
+            async with create_mcp_http_client(headers=headers) as http:
+                async with streamable_http_client(cfg["url"], http_client=http) as streams:
+                    yield streams[0], streams[1]
+            return
+        command = self.expand(cfg["command"])
+        if not shutil.which(command):
+            raise RuleError(f"Program not found: {command}")
+        params = StdioServerParameters(command=command, args=[self.expand(a) for a in cfg.get("args", [])],
+                                       cwd=self.expand(cfg["cwd"]) if cfg.get("cwd") else None,
+                                       env={k: self.expand(v) for k, v in cfg.get("env", {}).items()}
+                                       | {k: os.environ[k] for k in cfg.get("env_from", []) if k in os.environ})
+        with tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace") as errors:
+            try:
+                async with stdio_client(params, errlog=errors) as streams:
+                    yield streams[0], streams[1]
+            finally:
+                errors.seek(0)
+                self._stderr = " ".join(errors.read().strip().splitlines()[-4:])[-700:]
+
+    async def _run(self, ready):
+        try:
+            async with self._transport() as (read, write), ClientSession(read, write) as session:
+                await session.initialize()
+                tools, cursor = {}, None
+                while True:
+                    page = await session.list_tools(cursor=cursor) if cursor else await session.list_tools()
+                    tools |= {t.name: t for t in page.tools}
+                    cursor = getattr(page, "next_cursor", None)
+                    if not cursor:
+                        break
+                self._session, self.tools, self.state, self.error = session, tools, "on", ""
+                if not ready.done():
+                    ready.set_result(None)
+                await self._stop.wait()
+        except BaseException as e:
+            while isinstance(e, BaseExceptionGroup):
+                e = e.exceptions[0]
+            self.error = " ".join(filter(None, [str(e) or type(e).__name__, self._stderr]))
+            if not ready.done():
+                ready.set_exception(RuleError(f"{self.cfg['label']} did not start: {self.error}"))
+        finally:
+            self._session, self.state = None, "error" if self.error else "off"
+
+    async def start(self):
+        async with self._lifecycle:
+            if self.state == "on":
+                return
+            self.state, self.error, self._stderr, self._stop = "starting", "", "", asyncio.Event()
+            ready = asyncio.get_running_loop().create_future()
+            self._task = asyncio.create_task(self._run(ready))
+            try:
+                await asyncio.wait_for(asyncio.shield(ready), START_TIMEOUT)
+            except TimeoutError:
+                self._task.cancel()
+                ready.cancel()
+                self.error = "no answer"
+                raise RuleError(f"{self.cfg['label']} did not answer within {START_TIMEOUT} seconds") from None
+
+    async def stop(self):
+        async with self._lifecycle:
+            if self._task and not self._task.done():
+                self._stop.set()
+                await asyncio.wait([self._task], timeout=10)
+                self._task.cancel()
+
+    async def call(self, tool, args):
+        if self.state != "on":
+            await self.start()
+        async with self.busy:
+            return await self._session.call_tool(tool, args, read_timeout_seconds=self.cfg.get("timeout", 300))
+
+
+class Hub:
+    def __init__(self, store: Store, connectors: dict):
+        self.store = store
+        self.connectors = {k: Connector(k, v, self.expand) for k, v in connectors.items()}
+        self._tasks = set()
+        with store.tx():  # a call cut off by a crash may or may not have taken effect
+            for r in store.rows("SELECT id FROM runs WHERE status='running'"):
+                self._finish(r["id"], "unknown", "The app closed while this was running. Check the tool before trying again.")
+
+    def expand(self, text: str) -> str:
+        python = sys.executable if not getattr(sys, "frozen", False) else (shutil.which("python") or "python")
+        text = text.replace("${workspace}", str(self.store.workspace)).replace("${python}", python)
+        return os.path.expandvars(text)
+
+    def _connector(self, cid) -> Connector:
+        if cid not in self.connectors:
+            raise RuleError(f"Unknown connector '{cid}'")
+        c = self.connectors[cid]
+        if not c.cfg.get("enabled", True):
+            raise RuleError(f"{c.cfg['label']} is turned off. {c.cfg.get('setup', '')}".strip())
+        return c
+
+    def overview(self) -> list[dict]:
+        return [{"id": c.id, "label": c.cfg["label"], "area": c.cfg.get("area", ""), "about": c.cfg.get("about", ""),
+                 "setup": c.cfg.get("setup", ""), "enabled": c.cfg.get("enabled", True), "state": c.state,
+                 "error": c.error, "tools": len(c.tools), "actions": c.cfg.get("actions", [])}
+                for c in self.connectors.values()]
+
+    async def tools(self, cid) -> list[dict]:
+        c = self._connector(cid)
+        await c.start()
+        return [{"name": t.name, "description": t.description or "", "input_schema": t.input_schema,
+                 "risk": classify(c.cfg.get("policy", {}), t.name, {})} for t in c.tools.values()]
+
+    # ---- calls -------------------------------------------------------------
+    async def request(self, actor, cid, tool, args=None, reason="") -> dict:
+        c, args = self._connector(cid), args or {}
+        await c.start()
+        if tool not in c.tools:
+            raise RuleError(f"{c.cfg['label']} has no tool '{tool}'")
+        try:
+            jsonschema.validate(args, c.tools[tool].input_schema)
+        except jsonschema.ValidationError as e:
+            raise RuleError(f"Wrong input for {tool}: {e.message}") from None
+        risk = classify(c.cfg.get("policy", {}), tool, args)
+        if risk == "deny":
+            raise RuleError(f"{tool} is not allowed by the platform's policy")
+        with self.store.tx():
+            rid = self.store.db.execute(
+                "INSERT INTO runs(connector,tool,args,risk,status,reason,requested_by,created_at) VALUES(?,?,?,?,?,?,?,?)",
+                (cid, tool, json.dumps(args, sort_keys=True), risk, "running" if risk == "read" else "pending",
+                 reason, actor, now())).lastrowid
+            self.store.log(actor, "request", f"run-{rid}", {"connector": cid, "tool": tool, "args": args, "risk": risk, "reason": reason})
+        if risk == "read":
+            await self._execute(rid)
+        return self.run(rid)
+
+    def decide(self, actor, rid, approve: bool, confirm="") -> dict:
+        """Approve or reject the stored call. It then runs exactly as stored, at most once."""
+        if not is_human(actor):
+            raise RuleError("Only a person can approve a call")
+        with self.store.tx():
+            run = self.run(rid)
+            if run["status"] != "pending":
+                raise RuleError(f"This call is already {run['status']}")
+            if approve and run["risk"] == "critical" and confirm != run["tool"]:
+                raise RuleError(f"This is a critical action. Type {run['tool']} to confirm")
+            self.store.db.execute("UPDATE runs SET status=?, decided_by=?, finished_at=? WHERE id=?",
+                                  ("running" if approve else "rejected", actor, None if approve else now(), rid))
+            self.store.log(actor, "approve" if approve else "reject", f"run-{rid}")
+        if approve:
+            task = asyncio.get_running_loop().create_task(self._execute(rid))
+            self._tasks.add(task)
+            task.add_done_callback(self._tasks.discard)
+        return self.run(rid)
+
+    async def _execute(self, rid):
+        run = self.run(rid)
+        c = self.connectors[run["connector"]]
+        try:
+            if c.state != "on":  # nothing has been sent yet, so this is a clean failure
+                await c.start()
+        except Exception as e:
+            self._finish(rid, "failed", str(e))
+            return
+        try:
+            result = await c.call(run["tool"], run["args"])
+            parts = [getattr(p, "text", None) or f"[{p.type} content]" for p in result.content]
+            text = "\n".join(parts) or json.dumps(result.structured_content or {})
+            self._finish(rid, "failed" if result.is_error else "done", text)
+        except MCPError as e:
+            if e.error.code in (CONNECTION_CLOSED, REQUEST_TIMEOUT):
+                self._lost(rid, run, e)
+            else:  # the tool did answer, with an error
+                self._finish(rid, "failed", str(e))
+        except BaseException as e:
+            self._lost(rid, run, e)
+            if not isinstance(e, Exception):
+                raise
+
+    def _lost(self, rid, run, e):
+        # The tool may have acted even though no answer arrived, so never call this a failure or retry it.
+        self._finish(rid, "unknown" if run["risk"] != "read" else "failed",
+                     f"No answer from the tool ({str(e) or type(e).__name__}). Check its state before trying again.")
+
+    def _finish(self, rid, status, result):
+        if len(result) > MAX_RESULT:
+            result = result[:MAX_RESULT] + f"\n[Cut: {len(result) - MAX_RESULT} more characters]"
+        with self.store.tx():
+            self.store.db.execute("UPDATE runs SET status=?, result=?, finished_at=? WHERE id=?", (status, result, now(), rid))
+            self.store.log("system", "finish", f"run-{rid}", {"status": status})
+
+    def _run_out(self, r):
+        return {**r, "args": json.loads(r["args"])}
+
+    def run(self, rid) -> dict:
+        found = self.store.rows("SELECT * FROM runs WHERE id=?", rid)
+        if not found:
+            raise KeyError(f"run-{rid}")
+        return self._run_out(found[0])
+
+    def runs(self, status=None, limit=100) -> list[dict]:
+        where, p = ("WHERE status=?", [status]) if status else ("", [])
+        return [self._run_out(r) for r in self.store.rows(f"SELECT * FROM runs {where} ORDER BY id DESC LIMIT ?", *p, limit)]
+
+    async def close(self):
+        await asyncio.gather(*(c.stop() for c in self.connectors.values()), return_exceptions=True)
+
+
+def load_connectors(workspace: Path, data_dir: Path) -> dict:
+    """The shared file, with this computer's own paths and switches laid over it."""
+    base = json.loads((workspace / "config" / "connectors.json").read_text(encoding="utf-8"))
+    local = data_dir / "connectors.local.json"
+    if local.exists():
+        for cid, extra in json.loads(local.read_text(encoding="utf-8")).items():
+            if cid in base and "policy" in extra:
+                raise RuleError("Approval rules belong in config/connectors.json, where changes are reviewed in Git")
+            base[cid] = {**base.get(cid, {"label": cid}), **extra}
+    return base

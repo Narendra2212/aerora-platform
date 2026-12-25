@@ -33,3 +33,10 @@ engines/simulation/reports/releases/
 engines/simulation/reports/tasks/
 engines/matlab/backups/
 engines/matlab/change_log.jsonl
+
+# Platform output and per-computer settings
+/reports/
+/dist/
+/build/
+config/connectors.local.json
+*.egg-info/

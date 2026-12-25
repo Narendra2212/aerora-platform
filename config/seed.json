@@ -1,0 +1,480 @@
+[
+ {
+  "kind": "decision",
+  "title": "Which aircraft baseline is official?",
+  "body": "The records disagree. AD-P24: 24 kg take-off mass, 6 L tank (engines/simulation/configs/project.yaml). Paint-X1: 25 kg take-off mass, 17 kg empty plus 8 kg payload, 5.75 L tank label in CAD (certification README). 25 kg is also the upper limit of the Small category, so there is no margin.",
+  "data": {
+   "area": "certification",
+   "options": "AD-P24 at 24 kg; Paint-X1 at 25 kg; treat them as two separate products",
+   "source": "project.yaml and certification README"
+  }
+ },
+ {
+  "kind": "decision",
+  "title": "Which Simulink model file is the master?",
+  "body": "The notes expect 952,595 bytes, but the loaded model was 915,887 bytes and then 919,304 after an edit.",
+  "data": {
+   "area": "firmware",
+   "source": "docs/firmware/re-verification-queue-notes.md"
+  }
+ },
+ {
+  "kind": "decision",
+  "title": "Failsafe behaviour",
+  "body": "The ground station specification leaves the final failsafe behaviour open until the Simulink model is updated.",
+  "data": {
+   "area": "firmware",
+   "source": "GCS PROJECT_STATUS.md"
+  }
+ },
+ {
+  "kind": "decision",
+  "title": "Tether power converter: topology, isolation and protection",
+  "body": "The 480 V ground supply, converter rating, isolation, connectors and grounding are not frozen.",
+  "data": {
+   "area": "power",
+   "source": "GCS PROJECT_STATUS.md and hardware/dcdc"
+  }
+ },
+ {
+  "kind": "decision",
+  "title": "Should the newer Simulink agent be merged?",
+  "body": "engines/matlab/next adds model-name checks and loop limits, but cuts the agent to four read-only tools.",
+  "data": {
+   "area": "firmware",
+   "options": "Merge the guards and keep the editing tools; keep both; stay with the current version",
+   "source": "engines/matlab/next"
+  }
+ },
+ {
+  "kind": "issue",
+  "title": "Credentials are stored in a shared Drive folder",
+  "body": "AWS and Autodesk credential files and a .env file sit in the shared folder. Revoke them, create new ones, and keep the new ones outside Drive and Git.",
+  "data": {
+   "area": "platform",
+   "severity": "critical",
+   "source": "Drive folder review"
+  }
+ },
+ {
+  "kind": "issue",
+  "title": "Barometer has no validity check",
+  "body": "A zero reading becomes an altitude of about 44,330 m without any warning. There is no BMP390 compensation and no NaN check.",
+  "data": {
+   "area": "firmware",
+   "severity": "critical",
+   "source": "docs/firmware/re-verification-queue-notes.md"
+  }
+ },
+ {
+  "kind": "issue",
+  "title": "PID Controller 1, 2 and 3 outputs are not connected",
+  "body": "The altitude control branch ends without reaching the outputs.",
+  "data": {
+   "area": "firmware",
+   "severity": "critical",
+   "source": "docs/firmware/re-verification-queue-notes.md"
+  }
+ },
+ {
+  "kind": "issue",
+  "title": "GPS UBX checksum does not wrap",
+  "body": "The uint8 accumulation saturates instead of wrapping, so valid messages can be rejected.",
+  "data": {
+   "area": "firmware",
+   "severity": "high",
+   "source": "docs/firmware/re-verification-queue-notes.md"
+  }
+ },
+ {
+  "kind": "issue",
+  "title": "Simscape library fails to load",
+  "body": "Full model compiles are unreliable until this is fixed.",
+  "data": {
+   "area": "firmware",
+   "severity": "high",
+   "source": "docs/firmware/re-verification-queue-notes.md"
+  }
+ },
+ {
+  "kind": "issue",
+  "title": "ESC: 21 clearance violations in the newest check",
+  "body": "The smallest gap is 0.065 mm against a 0.2 mm rule. 71 violations in total. QB6 gate driver connection is also marked as failed.",
+  "data": {
+   "area": "esc",
+   "severity": "critical",
+   "source": "p86/b6L/base_gate.json, 13 Oct 2026"
+  }
+ },
+ {
+  "kind": "issue",
+  "title": "ESC: DC-link capacitors are below the ripple requirement",
+  "body": "The electrolytic bank handles about 10.5 A RMS, against up to 44.6 A RMS needed. CF1 to CF3 are not fitted.",
+  "data": {
+   "area": "esc",
+   "severity": "critical",
+   "source": "docs/pcb/esc"
+  }
+ },
+ {
+  "kind": "issue",
+  "title": "ESC: D11 and D30 surge protectors are not chosen",
+  "body": "",
+  "data": {
+   "area": "esc",
+   "severity": "high",
+   "source": "docs/pcb/esc/changelog.md"
+  }
+ },
+ {
+  "kind": "issue",
+  "title": "Flight controller: U8 SCL and SDA are on the same net",
+  "body": "",
+  "data": {
+   "area": "flight-controller",
+   "severity": "critical",
+   "source": "docs/pcb/esc/changelog.md"
+  }
+ },
+ {
+  "kind": "issue",
+  "title": "Flight controller: U1 PE11 to PC10 and U13 B1 to B4 shorts",
+  "body": "",
+  "data": {
+   "area": "flight-controller",
+   "severity": "critical",
+   "source": "docs/pcb/esc/changelog.md"
+  }
+ },
+ {
+  "kind": "issue",
+  "title": "DC-DC module: rules and two pinouts are unverified",
+  "body": "The design rules were never loaded in KiCad. NCP4305 and INA202 pinouts need a datasheet check. 11 engineering decisions are pending.",
+  "data": {
+   "area": "power",
+   "severity": "high",
+   "source": "hardware/dcdc"
+  }
+ },
+ {
+  "kind": "issue",
+  "title": "Fusion add-in may be installed in the wrong folder",
+  "body": "The repository contained a literal %APPDATA% folder with a copy of the add-in.",
+  "data": {
+   "area": "cad",
+   "severity": "low",
+   "source": "fusion-mcp folder"
+  }
+ },
+ {
+  "kind": "issue",
+  "title": "No successful simulation is on record",
+  "body": "Both logged Simulink runs stopped at their 5 second limit.",
+  "data": {
+   "area": "firmware",
+   "severity": "high",
+   "source": "change_log.jsonl, 8 Sept 2026"
+  }
+ },
+ {
+  "kind": "milestone",
+  "title": "Workspace under control",
+  "body": "",
+  "data": {
+   "area": "platform",
+   "exit_criteria": "Every engineering file is in Git, old keys are revoked, and one official file is chosen for each design."
+  }
+ },
+ {
+  "kind": "milestone",
+  "title": "Tools connected",
+  "body": "",
+  "data": {
+   "area": "platform",
+   "exit_criteria": "KiCad, Fusion, Simulink and the AWS worker each answer a read call from the app."
+  }
+ },
+ {
+  "kind": "milestone",
+  "title": "ESC ready for prototype",
+  "body": "",
+  "data": {
+   "area": "esc",
+   "exit_criteria": "Zero design rule errors, zero unconnected items, matching schematic, capacitors and surge protectors chosen."
+  }
+ },
+ {
+  "kind": "milestone",
+  "title": "Flight controller ready for prototype",
+  "body": "",
+  "data": {
+   "area": "flight-controller",
+   "exit_criteria": "All shorts fixed and the board passes every check."
+  }
+ },
+ {
+  "kind": "milestone",
+  "title": "Firmware passes simulation",
+  "body": "",
+  "data": {
+   "area": "firmware",
+   "exit_criteria": "Critical firmware issues closed with evidence, and the failsafe tests pass in simulation."
+  }
+ },
+ {
+  "kind": "milestone",
+  "title": "Perception model v1",
+  "body": "",
+  "data": {
+   "area": "simulation",
+   "exit_criteria": "Dataset, training, evaluation on a fixed test set, and export are reproducible."
+  }
+ },
+ {
+  "kind": "milestone",
+  "title": "Ground test programme complete",
+  "body": "",
+  "data": {
+   "area": "testing",
+   "exit_criteria": "Planned ground tests are passed with evidence."
+  }
+ },
+ {
+  "kind": "milestone",
+  "title": "Flight test programme complete",
+  "body": "",
+  "data": {
+   "area": "testing",
+   "exit_criteria": "Planned flight tests are passed with evidence."
+  }
+ },
+ {
+  "kind": "milestone",
+  "title": "DGCA evidence pack reviewed",
+  "body": "",
+  "data": {
+   "area": "certification",
+   "exit_criteria": "Every document group is ready and the testing agency has confirmed the document list."
+  }
+ },
+ {
+  "kind": "task",
+  "title": "Revoke and replace the exposed AWS and Autodesk keys",
+  "body": "",
+  "data": {
+   "area": "platform",
+   "priority": "critical"
+  }
+ },
+ {
+  "kind": "task",
+  "title": "Run the importer on the C:\\Aerora computer to bring in the remaining files",
+  "body": "",
+  "data": {
+   "area": "platform",
+   "priority": "high"
+  }
+ },
+ {
+  "kind": "task",
+  "title": "Close the KiCad, Fusion and MATLAB setup steps in docs/SETUP.md",
+  "body": "",
+  "data": {
+   "area": "platform",
+   "priority": "high"
+  }
+ },
+ {
+  "kind": "task",
+  "title": "Confirm the current DGCA document list and rules with the testing agency",
+  "body": "",
+  "data": {
+   "area": "certification",
+   "priority": "high"
+  }
+ },
+ {
+  "kind": "task",
+  "title": "Confirm the official ESC board and its matching schematic",
+  "body": "",
+  "data": {
+   "area": "esc",
+   "priority": "critical"
+  }
+ },
+ {
+  "kind": "task",
+  "title": "Fix the barometer validity check",
+  "body": "",
+  "data": {
+   "area": "firmware",
+   "priority": "critical"
+  }
+ },
+ {
+  "kind": "task",
+  "title": "Connect the PID outputs and add a regression test",
+  "body": "",
+  "data": {
+   "area": "firmware",
+   "priority": "critical"
+  }
+ },
+ {
+  "kind": "task",
+  "title": "Test the Fusion add-in with one part: sketch, extrude, export",
+  "body": "",
+  "data": {
+   "area": "cad",
+   "priority": "medium"
+  }
+ },
+ {
+  "kind": "task",
+  "title": "Weigh the aircraft in each configuration on a calibrated scale",
+  "body": "",
+  "data": {
+   "area": "certification",
+   "priority": "high"
+  }
+ },
+ {
+  "kind": "task",
+  "title": "Review the QGroundControl licence duties for the ground station",
+  "body": "",
+  "data": {
+   "area": "gcs",
+   "priority": "medium"
+  }
+ },
+ {
+  "kind": "requirement",
+  "title": "Take-off mass stays within the approved category in every configuration",
+  "body": "",
+  "data": {
+   "area": "certification",
+   "method": "inspection",
+   "source": "Certification README, section 2"
+  }
+ },
+ {
+  "kind": "requirement",
+  "title": "The aircraft detects invalid barometer data and does not use it",
+  "body": "",
+  "data": {
+   "area": "firmware",
+   "method": "test",
+   "source": "docs/firmware/re-verification-queue-notes.md"
+  }
+ },
+ {
+  "kind": "requirement",
+  "title": "Loss of the command link starts the defined failsafe",
+  "body": "",
+  "data": {
+   "area": "firmware",
+   "method": "test",
+   "source": "GCS PROJECT_STATUS.md"
+  }
+ },
+ {
+  "kind": "requirement",
+  "title": "A single ESC failure does not cause an uncontrolled descent",
+  "body": "",
+  "data": {
+   "area": "propulsion",
+   "method": "test",
+   "source": "To be confirmed by analysis"
+  }
+ },
+ {
+  "kind": "requirement",
+  "title": "Switching from tether power to battery does not reset the flight controller",
+  "body": "",
+  "data": {
+   "area": "power",
+   "method": "test",
+   "source": "GCS PROJECT_STATUS.md"
+  }
+ },
+ {
+  "kind": "requirement",
+  "title": "AI software cannot command the motors directly",
+  "body": "",
+  "data": {
+   "area": "firmware",
+   "method": "inspection",
+   "source": "engines/simulation/SAFETY_RULES.md"
+  }
+ },
+ {
+  "kind": "requirement",
+  "title": "Flight control does not depend on a cloud connection",
+  "body": "",
+  "data": {
+   "area": "gcs",
+   "method": "test",
+   "source": "GCS PROJECT_STATUS.md"
+  }
+ },
+ {
+  "kind": "risk",
+  "title": "Barometer returns zero or stale data",
+  "body": "",
+  "data": {
+   "area": "firmware",
+   "effect": "Wrong altitude hold",
+   "cause": "Sensor or bus fault"
+  }
+ },
+ {
+  "kind": "risk",
+  "title": "Tether supply is lost in flight",
+  "body": "",
+  "data": {
+   "area": "power",
+   "effect": "Loss of power if the battery does not take over",
+   "cause": "Cable, connector or ground supply fault"
+  }
+ },
+ {
+  "kind": "risk",
+  "title": "480 V insulation failure on the tether",
+  "body": "",
+  "data": {
+   "area": "power",
+   "effect": "Electric shock or fire",
+   "cause": "Abrasion, moisture or paint overspray"
+  }
+ },
+ {
+  "kind": "risk",
+  "title": "Command link is lost near a building",
+  "body": "",
+  "data": {
+   "area": "gcs",
+   "effect": "Collision if the failsafe is wrong",
+   "cause": "Multipath or shielding by the structure"
+  }
+ },
+ {
+  "kind": "risk",
+  "title": "ESC gate driver stops switching",
+  "body": "",
+  "data": {
+   "area": "esc",
+   "effect": "Loss of thrust on one rotor",
+   "cause": "Open gate path or overheating"
+  }
+ },
+ {
+  "kind": "risk",
+  "title": "Paint hose snags on the structure",
+  "body": "",
+  "data": {
+   "area": "payload",
+   "effect": "Sudden side load on the aircraft",
+   "cause": "Hose routing or wind"
+  }
+ }
+]

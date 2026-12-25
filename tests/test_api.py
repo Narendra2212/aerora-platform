@@ -1,0 +1,44 @@
+import pytest
+from starlette.testclient import TestClient
+
+from aerora.api import create_app
+from aerora.hub import Hub
+from aerora.seed import seed_if_empty
+
+BOT = {"Authorization": "Bearer agent-token"}
+
+
+@pytest.fixture
+def app(store, fake):
+    seed_if_empty(store)
+    return create_app(store, Hub(store, fake), "ui-token", "agent-token", 8000)
+
+
+def test_sign_in_and_roles(app):
+    with TestClient(app, base_url="http://127.0.0.1:8000") as c:
+        assert c.get("/").status_code == c.get("/api/overview").status_code == 401
+        assert c.get("/?t=wrong").status_code == 403
+        run = c.post("/api/runs", headers=BOT, json={"connector": "fake", "tool": "change", "args": {"size": 1}}).json()
+        assert run["status"] == "pending" and run["requested_by"] == "agent:claude"
+        url = f"/api/runs/{run['id']}/decide"
+        assert c.post(url, headers=BOT, json={"approve": True}).status_code == 403
+        assert c.post("/api/boards/fabricate", headers=BOT, json={"path": "x"}).status_code == 403
+        assert c.post("/api/items/REQ-001/status", headers=BOT, json={"status": "approved"}).status_code == 409
+        assert c.get("/?t=ui-token").status_code == 200  # signs the window in
+        assert c.post(url, json={"approve": True}, headers={"Origin": "http://evil.example"}).status_code == 403
+        assert c.post(url, headers=BOT, json={"approve": True}).status_code == 403  # the agent token wins over a cookie
+        assert c.post(url, json={"approve": False}).json()["status"] == "rejected"
+        assert c.get("/api/overview", headers={"Host": "evil.example"}).status_code == 403
+        assert c.get("/static/..%2fapi.py").status_code == 404
+
+
+def test_every_page_has_data(app):
+    with TestClient(app, base_url="http://127.0.0.1:8000") as c:
+        c.get("/?t=ui-token")
+        o = c.get("/api/overview").json()
+        assert o["issues"][0]["data"]["severity"] == "critical" and o["audit_broken_at"] is None and len(o["dgca"]) == 14
+        for path in ("meta", "items?kind=task", "items/ISS-001", "connectors", "runs", "boards", "dgca", "repos", "audit"):
+            assert c.get(f"/api/{path}").status_code == 200, path
+        assert c.get("/api/items/NO-1").status_code == 404
+        assert c.post("/api/items", json={"kind": "task"}).status_code == 404
+        assert c.post("/api/items", json=[1]).status_code == 400

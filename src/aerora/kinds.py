@@ -1,0 +1,47 @@
+"""The kinds of engineering record, their fields and their life cycles.
+
+`human` statuses can only be set by a person in the app, never by an agent.
+`locked` statuses freeze the record: it must be reopened before it can change.
+"""
+
+KINDS = {
+    "requirement": dict(prefix="REQ", label="Requirements", statuses=["draft", "approved", "verified", "rejected"],
+        human={"approved", "verified", "rejected"}, locked={"approved", "verified"},
+        fields={"area": "text", "source": "text", "method": ["test", "analysis", "inspection", "demonstration"]}),
+    "task": dict(prefix="TSK", label="Tasks", statuses=["todo", "doing", "blocked", "done"], human=set(), locked=set(),
+        fields={"area": "text", "owner": "text", "due": "date", "priority": ["low", "medium", "high", "critical"], "blocked_by": "text"}),
+    "milestone": dict(prefix="MS", label="Milestones", statuses=["planned", "active", "done"], human={"done"}, locked=set(),
+        fields={"area": "text", "due": "date", "exit_criteria": "text"}),
+    "decision": dict(prefix="DEC", label="Decisions", statuses=["open", "decided", "superseded"],
+        human={"decided", "superseded"}, locked={"decided"},
+        fields={"area": "text", "options": "text", "choice": "text", "source": "text"}),
+    "change": dict(prefix="CHG", label="Change requests", statuses=["proposed", "approved", "implemented", "rejected"],
+        human={"approved", "implemented", "rejected"}, locked={"approved", "implemented"},
+        fields={"area": "text", "reason": "text", "impact": "text"}),
+    "issue": dict(prefix="ISS", label="Issues", statuses=["open", "investigating", "fixed", "closed"],
+        human={"closed"}, locked={"closed"},
+        fields={"area": "text", "severity": ["low", "medium", "high", "critical"], "source": "text"}),
+    "risk": dict(prefix="RSK", label="Failure modes (FMEA)", statuses=["open", "mitigated", "accepted"],
+        human={"mitigated", "accepted"}, locked={"accepted"},
+        fields={"area": "text", "effect": "text", "cause": "text", "mitigation": "text",
+                "severity": "score", "occurrence": "score", "detection": "score"}),
+    "test": dict(prefix="TST", label="Tests", statuses=["planned", "running", "passed", "failed"],
+        human={"passed"}, locked={"passed"},
+        fields={"area": "text", "type": ["ground", "flight", "bench", "simulation", "software", "third-party"],
+                "procedure": "text", "criteria": "text", "result": "text", "instrument_calibration_due": "date"}),
+    "part": dict(prefix="PRT", label="Bill of materials", statuses=["candidate", "approved", "obsolete"],
+        human={"approved"}, locked={"approved"},
+        fields={"area": "text", "manufacturer": "text", "mpn": "text", "supplier": "text", "country": "text",
+                "quantity": "number", "unit_cost_inr": "number", "unit_mass_g": "number"}),
+    "document": dict(prefix="DOC", label="Documents", statuses=["missing", "draft", "review", "approved", "not_applicable"],
+        human={"approved", "not_applicable"}, locked={"approved"},
+        fields={"area": "text", "group": "text", "revision": "text", "prepared_by": "text", "reviewed_by": "text"}),
+    "release": dict(prefix="REL", label="Releases", statuses=["planned", "released"], human={"released"}, locked={"released"},
+        fields={"area": "text", "version": "text", "commit": "text"}),
+    "flight": dict(prefix="FLT", label="Flight and incident log", statuses=["planned", "flown", "incident", "cancelled"],
+        human={"flown", "incident"}, locked={"flown", "incident"},
+        fields={"date": "date", "location": "text", "pilot": "text", "configuration": "text",
+                "takeoff_mass_kg": "number", "duration_min": "number", "outcome": "text"}),
+    "evidence": dict(prefix="EVD", label="Evidence", statuses=["recorded"], human=set(), locked={"recorded"},
+        fields={"path": "text", "sha256": "text", "size": "number", "origin": "text"}),
+}
