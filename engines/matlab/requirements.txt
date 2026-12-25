@@ -2,5 +2,6 @@
 # All new modules (exceptions, permissions, snapshot, config, evidence,
 # task_registry upgrades) use only the Python standard library.
 anthropic>=0.40.0
+mcp>=2,<3
 matlabengine
 pytest>=8.0.0
