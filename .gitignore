@@ -1,0 +1,31 @@
+# secrets - never commit
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*credential*.txt
+*ceredential*.txt
+*secret*.txt
+*client id*.txt
+config/connectors.local.json
+# generated
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+node_modules/
+build/
+dist/
+*.egg-info/
+.aerora-data/
+import_report.json
+# KiCad / MATLAB noise
+*.kicad_prl
+*.lck
+*-backups/
+fp-info-cache
+slprj/
+*.slxc
+*.asv
+*.autosave

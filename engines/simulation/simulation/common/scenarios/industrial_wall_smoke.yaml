@@ -1,0 +1,31 @@
+version: "0.1.0"
+scenario:
+  id: industrial_wall_smoke_001
+  type: industrial_wall
+  duration_s: 10
+  capture_hz: 10
+vehicle:
+  name: AD-P24
+  mtow_kg: 24.0
+  rotor_count: 6
+  initial_pose:
+    x_m: 0.0
+    y_m: -2.0
+    z_m: 3.0
+    roll_deg: 0.0
+    pitch_deg: 0.0
+    yaw_deg: 0.0
+surface:
+  class: concrete_wall
+  plane:
+    x_m: 0.0
+    normal: [0.0, 1.0, 0.0]
+sensors:
+  rgb: true
+  depth: true
+  lidar: true
+  imu: true
+  barometer: true
+dataset:
+  emit_ground_truth: true
+  s3_prefix: simulation/smoke/

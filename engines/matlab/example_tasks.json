@@ -1,0 +1,29 @@
+[
+  {
+    "id": "AHRS-001",
+    "title": "Switch AHRS to code-generation execution mode",
+    "category": "codegen",
+    "phase": "Phase 4",
+    "mode": "IMPLEMENT",
+    "depends_on": [],
+    "prompt": "Fix AHRS-001. First use find_blocks_by_type to locate the AHRS block (do not assume its path). Read its current 'SimulateUsing' parameter with get_param to confirm the defect before touching anything -- if it's already 'Code generation', report RESULT: BLOCKED with that finding rather than 'fixing' something already correct. If it is 'Interpreted execution': call backup_model, then set_param to change SimulateUsing to 'Code generation'. Do NOT change any noise parameter, DispRefFrame, OrientationFormat, DecimationFactor, or any wiring. set_param verifies the read-back automatically -- trust that verification, don't re-implement your own. End with RESULT: PASSED/FAILED/BLOCKED."
+  },
+  {
+    "id": "ARM-002",
+    "title": "Complete arm fault-inhibit wiring (AND2 disconnected)",
+    "category": "safety",
+    "phase": "Phase 1",
+    "mode": "IMPLEMENT",
+    "depends_on": [],
+    "prompt": "Fix ARM-002 inside the Arming/Safety Subsystem. Use find_system to locate the AND block (arm-gesture AND), the AND2 block (3-input inhibit combiner), and Integrator1 (arm hold-timer) -- do not assume exact paths. Use get_line_connectivity on the Arming/Safety Subsystem to confirm the current wiring: is AND's output connected directly to Integrator1's input? Is AND2's first input and output connected to anything? If the defect is confirmed as described (AND2 disconnected, AND->Integrator1 direct): call backup_model, then delete_line for the direct AND->Integrator1 connection, add_line from AND's output to AND2's first input, and add_line from AND2's output to Integrator1's input. Do not modify the disarm path (AND1, its Integrator, the Compare-to-Constant4 block, DetectIncrease) under any circumstance -- this targets a subsystem name containing 'Arming', which the permission policy classifies CRITICAL; if the session refuses with a critical_ack error, report that plainly as BLOCKED rather than attempting a workaround. End with RESULT: PASSED/FAILED/BLOCKED."
+  },
+  {
+    "id": "MODE-001",
+    "title": "Fix system_935 throttle-selector mode coverage",
+    "category": "control",
+    "phase": "Phase 5",
+    "mode": "IMPLEMENT",
+    "depends_on": [],
+    "prompt": "Fix MODE-001. Locate the nested control_System subsystem inside Flight Mode Logic (use find_system, do not assume nesting depth), and within it the Multiport Switch controlling throttle selection. Read its current DataPortIndices/Inputs parameters first to confirm the described defect (indices {1,4,6} not covering modes 0,2,5). If confirmed: call backup_model, then set_param to change DataPortIndices to {[0 1 2], 4, [5 6]}. End with RESULT: PASSED/FAILED/BLOCKED."
+  }
+]

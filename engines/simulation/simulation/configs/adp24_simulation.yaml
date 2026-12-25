@@ -1,0 +1,59 @@
+simulation:
+  name: adp24_simulation
+  version: 0.1.0
+
+vehicle:
+  name: AD-P24
+  mtow_kg: 24.0
+  rotor_count: 6
+  static_thrust_target_kgf: 60.0
+
+propulsion:
+  independent_channels: 6
+  thrust_model: placeholder
+  torque_model: placeholder
+
+battery:
+  cells: 14
+  capacity_ah: 30.0
+  nominal_voltage_v: 51.8
+  nominal_energy_kwh: 1.554
+
+payload:
+  paint_tank_nominal_l: 6.0
+
+sensors:
+  imu:
+    enabled: true
+    model: placeholder
+
+  barometer:
+    enabled: true
+    model: placeholder
+
+  rgb_camera:
+    enabled: true
+    model: placeholder
+
+  depth_camera:
+    enabled: true
+    model: placeholder
+
+  lidar:
+    enabled: true
+    model: placeholder
+
+environment:
+  world: industrial_test_world
+  gravity_mps2: 9.80665
+
+simulation_status:
+  physical_parameters_verified: false
+  propulsion_parameters_verified: false
+  sensor_calibration_verified: false
+  flight_dynamics_validated: false
+
+safety:
+  ai_direct_motor_control: false
+  autonomous_paint_activation: false
+  physical_flight_release: false

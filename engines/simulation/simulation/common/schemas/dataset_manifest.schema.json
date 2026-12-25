@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Aerora AD-P24 Simulation Frame",
+  "type": "object",
+  "required": ["scenario_id", "frame_id", "simulator", "timestamp_s", "artifacts"],
+  "properties": {
+    "scenario_id": {"type": "string"},
+    "frame_id": {"type": "integer", "minimum": 0},
+    "simulator": {"type": "string", "enum": ["gazebo", "isaac_sim"]},
+    "timestamp_s": {"type": "number"},
+    "artifacts": {"type": "object"}
+  }
+}

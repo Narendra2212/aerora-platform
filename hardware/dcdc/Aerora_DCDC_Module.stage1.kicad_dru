@@ -1,0 +1,55 @@
+(version 1)
+# =============================================================================
+# Aerora DC-DC - STAGE 1 rules: the isolation barrier, and nothing else.
+#
+# TO USE: copy this over "Aerora_DCDC_Module.kicad_dru". Keep the production
+# file safe; you swap back to it for stage 2.
+#
+# WHY A STAGED FILE EXISTS
+# The board as received is about 10x too tight across the primary (minimum
+# HV-to-low-voltage gap 0.202 mm on In1, against 2.75 mm) and 0.25 mm wide on
+# 40-50 A secondary nets. Dropping the production rules on it produces a flood
+# of violations in which the one finding that can kill someone is invisible.
+#
+# So stage 1 enforces ONLY the primary-to-secondary barrier. Fix that, get to
+# zero on this file, then swap in the production file for the primary spacing
+# and the current-carrying copper.
+#
+# Barrier figure: 12.6 mm reinforced (IEC 60664-1, PD2, material group IIIa,
+# 630 V row, reinforced = 2 x basic). Read the header of the production file
+# before you accept that number - in particular the pollution-degree decision,
+# which is yours and which can take this to about 20 mm.
+#
+# Everything the production file enforces and this one does not:
+#   550 V primary spacing (2.75 mm outer / 0.375 mm inner)
+#   HV hole and hole-to-hole spacing
+#   HV copper to board edge
+#   track-width floors on HV_PRI and SEC_PWR
+# None of that has gone away. It is deferred, on purpose, for one iteration.
+# =============================================================================
+
+
+# -----------------------------------------------------------------------------
+# The barrier, by netclass pair. Requires the netclasses from
+# dcdc_netclass_map.json to exist and be assigned.
+# -----------------------------------------------------------------------------
+(rule "iso_barrier_creepage"
+  (constraint creepage (min 12.6mm))
+  (condition "(A.hasNetclass('HV_PRI') || A.hasNetclass('HV_FLOAT_HS') || A.hasNetclass('PRI_RTN')) && (B.hasNetclass('SEC_PWR') || B.hasNetclass('SEC_SIG'))"))
+
+(rule "iso_barrier_clearance"
+  (constraint clearance (min 12.6mm))
+  (condition "(A.hasNetclass('HV_PRI') || A.hasNetclass('HV_FLOAT_HS') || A.hasNetclass('PRI_RTN')) && (B.hasNetclass('SEC_PWR') || B.hasNetclass('SEC_SIG'))"))
+
+# If your KiCad build rejects the creepage constraint, delete the first rule
+# above. The drawn barrier below then carries the isolation on its own.
+
+
+# -----------------------------------------------------------------------------
+# The barrier as a drawn keepout. Draw one rule area named exactly ISO_BARRIER
+# as a band across the board between the primary and secondary halves, on all
+# copper layers, at least as wide as the figure above.
+# -----------------------------------------------------------------------------
+(rule "iso_barrier_no_copper"
+  (constraint disallow track via pad zone hole)
+  (condition "A.insideArea('ISO_BARRIER')"))

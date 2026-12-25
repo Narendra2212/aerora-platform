@@ -1,0 +1,144 @@
+{
+ "_comment": "Net -> netclass for Aerora_DCDC_Module. The CURRENT project puts 550 V nets (/HV_IN+, Net-(Q5-D), Net-(C1-Pad1/2), Net-(T1-AA), Net-(C15-Pad1), /GATE_HS, /VCC_DRV_HS) in Primary_Signal, whose clearance is 0.2 mm. That single mis-assignment is why the primary routed at 0.2-0.33 mm and passed DRC. Replace the four existing classes with the five below.",
+ "_source": "Net list read from Aerora_DCDC_Module.kicad_pcb, 2026-10-16 file. 41 nets, all assigned.",
+ "classes": {
+  "HV_PRI": {
+   "_what": "At or swinging to bus potential, referenced to DC_BUS-. Working voltage 550 V peak.",
+   "clearance_mm": 2.75,
+   "track_width_mm": 3.0,
+   "via_diameter_mm": 1.2,
+   "via_drill_mm": 0.6,
+   "nets": [
+    "/HV_IN+",
+    "Net-(Q5-D)",
+    "/DC_BUS+",
+    "/SW",
+    "Net-(C1-Pad1)",
+    "Net-(C1-Pad2)",
+    "Net-(T1-AA)",
+    "Net-(C15-Pad1)"
+   ],
+   "_notes": {
+    "Net-(C1-Pad1)": "resonant tank, SW side of Cr",
+    "Net-(C1-Pad2)": "Cr midpoint, Cr/Cs junction",
+    "Net-(T1-AA)": "T1 primary winding start, swings with the tank",
+    "Net-(C15-Pad1)": "DC-coupled to the Cr midpoint through R9; at tank potential if C15 fails. Treat as HV.",
+    "Net-(Q5-D)": "between F1 and the precharge switches; full bus during precharge"
+   }
+  },
+  "HV_FLOAT_HS": {
+   "_what": "Rides on /SW, about 15-20 V above it. Needs HV spacing to everything EXCEPT /SW.",
+   "clearance_mm": 2.75,
+   "track_width_mm": 0.5,
+   "via_diameter_mm": 0.8,
+   "via_drill_mm": 0.4,
+   "nets": [
+    "/GATE_HS",
+    "/VCC_DRV_HS"
+   ]
+  },
+  "PRI_RTN": {
+   "_what": "Primary ground and primary-referenced control, 0-20 V w.r.t. DC_BUS-.",
+   "clearance_mm": 0.3,
+   "track_width_mm": 0.3,
+   "via_diameter_mm": 0.6,
+   "via_drill_mm": 0.3,
+   "nets": [
+    "DC_BUS-",
+    "/VCC_CTRL",
+    "/GATE_LS",
+    "/AUX_WDG_A",
+    "/OC_SENSE",
+    "/OPTO_FB_TBD",
+    "Net-(D1-K)",
+    "Net-(R8-Pad2)",
+    "Net-(U1-DIS)",
+    "Net-(U1-INA)",
+    "Net-(U1-INB)",
+    "Net-(U2-DT)",
+    "Net-(U2-RT)",
+    "Net-(U2-SS)"
+   ],
+   "_notes": {
+    "Net-(R8-Pad2)": "U6 pin 3, opto transistor side = PRIMARY",
+    "/OPTO_FB_TBD": "U6 pin 4, opto transistor side = PRIMARY"
+   }
+  },
+  "SEC_PWR": {
+   "_what": "48 V output and secondary current paths. 50 A out, about 40 A rms per SR leg. V_DS stress about 2xVout + ringing = 110-130 V.",
+   "clearance_mm": 0.6,
+   "track_width_mm": 10.0,
+   "via_diameter_mm": 1.2,
+   "via_drill_mm": 0.6,
+   "nets": [
+    "/VOUT+",
+    "VOUT-",
+    "/VRECT",
+    "/VOUT_OUT+",
+    "Net-(Q3-S)",
+    "Net-(Q4-S)"
+   ],
+   "_notes": {
+    "track_width_mm": "10 mm is a floor to make thin routing fail DRC, NOT a sufficient width. 50 A needs pours or bars: see the master prompt."
+   }
+  },
+  "SEC_SIG": {
+   "_what": "Secondary control, referenced to VOUT-.",
+   "clearance_mm": 0.3,
+   "track_width_mm": 0.3,
+   "via_diameter_mm": 0.6,
+   "via_drill_mm": 0.3,
+   "nets": [
+    "/AUX_WDG_B",
+    "/VCC_SR",
+    "Net-(Q3-G)",
+    "Net-(Q4-G)",
+    "Net-(D3-K)",
+    "Net-(R7-Pad2)",
+    "Net-(U5-K)",
+    "Net-(U5-REF)",
+    "Net-(U9-OUT)",
+    "Net-(Cpole1-Pad1)"
+   ],
+   "_notes": {
+    "Net-(R7-Pad2)": "U6 pin 1, opto LED side = SECONDARY",
+    "Net-(U5-K)": "U6 pin 2, opto LED side = SECONDARY"
+   }
+  }
+ },
+ "spacing_basis": {
+  "IPC-2221B_Table_6-1": {
+   "base_301_500V": {
+    "B1_internal": 0.25,
+    "B2_external_uncoated": 2.5,
+    "B4_external_coated": 0.8
+   },
+   "adder_per_volt_above_500V": {
+    "B1_internal": 0.0025,
+    "B2_external_uncoated": 0.005,
+    "B4_external_coated": 0.00305
+   },
+   "at_550V": {
+    "B1_internal": 0.375,
+    "B2_external_uncoated": 2.75,
+    "B4_external_coated": 0.95
+   },
+   "_note": "The adder applies to the volts ABOVE 500, not the full voltage. Verified against two independent reproductions of the table."
+  },
+  "IEC_60664-1_creepage_PD2": {
+   "verified_rows_material_group_III": {
+    "400V": 4.0,
+    "800V": 8.0
+   },
+   "reinforced": "2x basic",
+   "used_here": {
+    "working_V": 550,
+    "row_used": 630,
+    "basic_mm": 6.3,
+    "reinforced_mm": 12.6
+   },
+   "_note": "The 400 V and 800 V rows are confirmed from TI SLUP419, which reproduces IEC 60664-1 Table F.4. The 550 V working voltage falls between rows, so this uses the next row up (630 V). CONFIRM the 630 V row against Table F.4 before release. If you qualify the working voltage as 500 V instead, the figures are 5.0 mm basic / 10.0 mm reinforced.",
+   "_pollution_degree": "PD2 assumes a sealed enclosure. This is a paint-spraying aircraft: if the primary can see paint mist or condensation, PD3 applies and every creepage figure grows by roughly 1.6x (about 20 mm reinforced). That decision is yours and it changes the barrier geometry, so make it before any re-layout."
+  }
+ }
+}

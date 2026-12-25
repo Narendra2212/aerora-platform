@@ -1,0 +1,41 @@
+# AD-P24 painting / planning parameters. ALL VALUES ARE TARGET or ASSUMED (no spray tests yet).
+version: "1.0"
+
+standoff:
+  target_m: 1.5          # TARGET nozzle/camera-to-wall distance
+  band_m: [1.0, 2.0]     # TARGET acceptable band
+  min_safe_m: 0.6        # ASSUMED hard minimum (safety monitor abort)
+
+coverage:
+  spray_width_m: 0.50    # ASSUMED fan width at target stand-off
+  overlap: 0.25          # fraction of spray width
+  pass_speed_mps: 0.40   # ASSUMED
+  margin_m: 0.20         # keep-out from wall edges
+  planning_buffer_m: 0.4 # passes/legs are planned this far beyond the safety-monitor abort thresholds
+  orientation: horizontal   # horizontal passes (rows) or vertical (columns)
+  min_altitude_m: 1.0
+  max_altitude_m: 10.0
+
+wall_estimation:
+  ransac_iterations: 300
+  inlier_threshold_m: 0.04
+  min_inliers: 200
+  max_range_m: 15.0
+  min_verticality: 0.95   # |normal . z| <= 1 - this  -> vertical plane
+
+safety:
+  person_clearance_m: 3.0     # ASSUMED; abort if a person-like return is closer
+  obstacle_clearance_m: 1.0   # ASSUMED (free-standing obstacles)
+  wall_attached_band_m: 0.8   # returns this close in front of the wall = pipes/beams/frames -> clearance standoff.min_safe_m
+  max_incidence_deg: 30.0     # TARGET spray incidence limit
+  paint_enable_autonomous: false   # project rule: never enabled by software
+  stale_scan_timeout_s: 0.5
+
+follower:              # SIMULATION-ONLY path follower (Gazebo velocity controller input)
+  max_speed_mps: 0.8
+  max_vertical_speed_mps: 0.5
+  max_yaw_rate_rps: 0.6
+  kp_xy: 0.8
+  kp_z: 0.8
+  kp_yaw: 1.2
+  waypoint_tolerance_m: 0.15

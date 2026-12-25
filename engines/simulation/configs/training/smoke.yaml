@@ -1,0 +1,13 @@
+# Tiny configuration for pipeline smoke tests (CPU-friendly). Results are meaningless as metrics.
+extends: perception_multitask.yaml
+model_name: adp24_perception_mt_smoke
+input:
+  height: 96
+  width: 160
+model:
+  width_multiplier: 0.5
+  decoder_filters: 32
+train:
+  batch_size: 4
+  epochs: 2
+  warmup_steps: 5

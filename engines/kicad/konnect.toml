@@ -1,0 +1,4 @@
+﻿transport = "stdio"
+ipc_address = "ipc://C:\\Users\\aa\\AppData\\Local\\Temp\\kicad\\api.sock"
+kicad_cli = "C:\\Program Files\\KiCad\\10.0\\bin\\kicad-cli.exe"
+eager_toolsets = true

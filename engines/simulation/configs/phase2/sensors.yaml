@@ -1,0 +1,26 @@
+# AD-P24 simulated sensor configuration (Phase 2 Step 1 targets).
+# SIMULATION TARGETS - not physical sensor specifications, not calibrated.
+version: "1.0"
+
+camera:
+  width: 1280
+  height: 720
+  rate_hz: 30
+  hfov_deg: 69.4          # ASSUMED (no physical camera selected yet)
+  depth_min_m: 0.10
+  depth_max_m: 100.0
+  usd_horizontal_aperture_mm: 20.955
+
+lidar:                    # Ouster OS1-32-like configuration (simulation target)
+  model: OS1-32-like
+  channels: 32
+  horizontal_resolution: 512
+  rate_hz: 20
+  vertical_fov_deg: [-22.5, 22.5]
+  range_min_m: 0.30
+  range_max_m: 100.0
+  range_noise_std_m: 0.01  # ASSUMED; set 0 for exact ground truth
+
+render:
+  shadows: true
+  ambient: 0.25

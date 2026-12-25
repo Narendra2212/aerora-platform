@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "aerora/adp24/dataset_sample/1.1",
+  "title": "Aerora AD-P24 Simulation Frame / Synthetic Sample (v1.1)",
+  "description": "v1.1 is a backward-compatible extension of dataset_manifest.schema.json (v1.0): the five v1.0 required fields keep their meaning; 'adp24_geometric' is added to the simulator enum for samples whose labels AND rgb come from the analytic raycaster (no physics engine). Samples rendered in Isaac Sim keep simulator='isaac_sim' and record rgb_source='isaac_rtx'. See docs/PHASE2_ARCHITECTURE.md#schema-change-log.",
+  "type": "object",
+  "required": ["scenario_id", "frame_id", "simulator", "timestamp_s", "artifacts",
+               "schema_version", "sample_id", "run_id", "scene_id", "seed", "simulator_version",
+               "rgb_source", "code_version", "label_schema_version", "sensors", "vehicle_state",
+               "surface_relationship", "lineage", "physical_verification"],
+  "properties": {
+    "scenario_id": {"type": "string", "minLength": 1},
+    "frame_id": {"type": "integer", "minimum": 0},
+    "simulator": {"type": "string", "enum": ["gazebo", "isaac_sim", "adp24_geometric"]},
+    "timestamp_s": {"type": "number", "minimum": 0},
+    "artifacts": {
+      "type": "object",
+      "required": ["rgb", "depth", "semantic", "instance", "normals", "masks", "lidar"],
+      "additionalProperties": {
+        "type": "object",
+        "required": ["path", "sha256", "bytes"],
+        "properties": {"path": {"type": "string"}, "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+                       "bytes": {"type": "integer", "minimum": 1}}
+      }
+    },
+    "schema_version": {"const": "1.1"},
+    "sample_id": {"type": "string", "pattern": "^[A-Za-z0-9_]+$"},
+    "run_id": {"type": "string"},
+    "scene_id": {"type": "string"},
+    "seed": {"type": "integer"},
+    "simulator_version": {"type": "string"},
+    "rgb_source": {"type": "string", "enum": ["isaac_rtx", "geometric_shading"]},
+    "code_version": {"type": "string"},
+    "label_schema_version": {"type": "string"},
+    "sensors": {"type": "object", "required": ["camera", "lidar"]},
+    "vehicle_state": {"type": "object", "required": ["position_m", "orientation_wxyz"]},
+    "surface_relationship": {"type": "object", "required": ["standoff_m", "incidence_deg"]},
+    "lineage": {"type": "object"},
+    "physical_verification": {"type": "object"}
+  }
+}

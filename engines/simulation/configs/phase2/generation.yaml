@@ -1,0 +1,16 @@
+# AD-P24 Phase 2 Step 3 - synthetic-data generation.
+version: "1.0"
+
+frames_per_scene: 4         # short trajectory per randomized scene (frames share a scene -> same split)
+frame_stride_s: 0.5         # simulated time between saved frames
+render_scale: 1.0           # 1.0 = 1280x720 target; <1 only for smoke tests
+shadows: true
+
+isaac:
+  renderer: RaytracedLighting     # RGB needs RTX; MinimalRendering is only for scene authoring
+  rt_subframes: 8                 # ASSUMED; increase if RGB shows temporal noise
+  warmup_frames: 20
+  depth_crosscheck_tolerance_m: 0.05   # median |isaac - analytic| depth over valid pixels
+
+targets:
+  total_samples: 100000             # project initial target (configs/project.yaml)

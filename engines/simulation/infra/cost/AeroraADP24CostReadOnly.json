@@ -1,0 +1,17 @@
+{
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Sid": "ADP24AutostopVerifyShutdownBehavior",
+            "Effect": "Allow",
+            "Action": "ec2:DescribeInstanceAttribute",
+            "Resource": "arn:aws:ec2:us-east-1:273709947018:instance/i-049bfc8c905599866"
+        },
+        {
+            "Sid": "ADP24CostExplorerReadOnly",
+            "Effect": "Allow",
+            "Action": "ce:GetCostAndUsage",
+            "Resource": "*"
+        }
+    ]
+}

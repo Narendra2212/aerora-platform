@@ -1,0 +1,49 @@
+project:
+  name: aerora-adp24-ai
+  company: Aerora Dynamics Private Limited
+  aircraft: AD-P24
+  version: 0.1.0
+
+aircraft:
+  mtow_kg: 24.0
+  rotor_count: 6
+  static_thrust_target_kgf: 60.0
+  paint_tank_l: 6.0
+
+compute:
+  edge:
+    platform: jetson-class
+  development:
+    framework: tensorflow
+    cv: opencv
+
+robotics:
+  middleware: ros2
+  simulator: gazebo
+  controls: matlab_simulink
+
+data:
+  initial_target_samples: 100000
+  synthetic_first: true
+  immutable_test_set: true
+
+ai:
+  tasks:
+    - surface_segmentation
+    - obstacle_detection
+    - person_detection
+    - depth_estimation
+    - surface_geometry
+    - surface_normals
+    - paintability
+    - coverage
+    - stand_off_estimation
+
+cloud:
+  provider: aws
+  flight_cloud_dependency: false
+
+safety:
+  ai_direct_motor_control: false
+  human_approval_required_for_flight_release: true
+  human_approval_required_for_model_release: true

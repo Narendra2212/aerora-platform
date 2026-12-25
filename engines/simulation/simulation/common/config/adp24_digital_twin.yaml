@@ -1,0 +1,62 @@
+﻿# AD-P24 digital-twin baseline.
+# Values are engineering targets/placeholders until measured data is available.
+
+aircraft:
+  id: AD-P24
+  version: 0.1.0
+  mtow_kg: 24.0
+  rotor_count: 6
+  static_thrust_target_kgf_total: 60.0
+  static_thrust_target_kgf_per_rotor: 10.0
+  gravity_mps2: 9.80665
+
+geometry:
+  body:
+    length_m: 0.70
+    width_m: 0.70
+    height_m: 0.22
+  arm_radius_m: 0.72
+  motor_radius_m: 0.055
+  rotor_radius_m: 0.25
+  landing_gear_height_m: 0.45
+  paint_tank:
+    volume_l: 6.0
+    length_m: 0.36
+    width_m: 0.24
+    height_m: 0.24
+  wall:
+    width_m: 8.0
+    height_m: 5.0
+    thickness_m: 0.20
+
+battery:
+  chemistry: lithium_ion
+  cells_series: 14
+  capacity_ah: 30.0
+  nominal_voltage_v: 51.8
+  nominal_energy_kwh: 1.554
+
+sensors:
+  rgb_camera: true
+  depth_camera: true
+  lidar: true
+  imu: true
+  barometer: true
+
+simulation:
+  default_height_m: 3.0
+  wall_standoff_m: 2.0
+  capture_hz: 10
+  duration_s: 10
+
+safety:
+  ai_direct_motor_control: false
+  autonomous_paint_activation: false
+  physical_flight_release: false
+
+status:
+  physical_geometry_verified: false
+  mass_properties_verified: false
+  propulsion_verified: false
+  sensor_calibration_verified: false
+  flight_dynamics_verified: false

@@ -1,0 +1,201 @@
+(version 1)
+# =============================================================================
+# Aerora 480 V -> 48 V DC-DC module - PRODUCTION custom rules
+#
+# FILE NAME MUST BE EXACTLY "Aerora_DCDC_Module.kicad_dru", beside the .kicad_pro.
+#
+# PREREQUISITES - these rules are NOT satisfiable until both are done:
+#   1. The netclasses in dcdc_netclass_map.json are created and assigned.
+#      The project today puts 550 V nets in Primary_Signal (0.2 mm clearance).
+#      That one mis-assignment is why the primary routed at 0.2-0.33 mm and passed DRC.
+#   2. The Q1/Q2 pin map is corrected (finding DCDC-01). Wolfspeed TO-247-4 is
+#      1=Drain, 2=Power Source, 3=Driver Source, 4=Gate. On the board as received,
+#      pad 2 is /DC_BUS+ and pad 3 is /SW with a 0.635 mm gap - 550 V across
+#      0.635 mm, which no layout can fix. After the remap pads 2 and 3 are both
+#      source (one net), and the remaining gaps are 3.175 mm or more. The pin-map
+#      fix is what makes the half-bridge compliant; do it first.
+#
+# ORDER MATTERS. In KiCad the LAST matching rule wins for a given constraint.
+# The exceptions are at the bottom on purpose. Do not reorder.
+#
+# INSTALL AND CHECK: Board Setup -> Design Rules -> Custom Rules syntax-checks
+# this file. I could not run KiCad here, so check it there before trusting it,
+# and confirm your build accepts the "creepage" constraint (rule 4a). If it does
+# not, delete 4a and rely on 4b plus the drawn barrier in rule 5.
+#
+# SPACING BASIS (both figures independently verified; see dcdc_netclass_map.json)
+#   IPC-2221B Table 6-1, 550 V peak. The over-500 V adder applies to the volts
+#   ABOVE 500, not the full voltage:
+#     B1 internal         0.25 + 50 x 0.0025  = 0.375 mm
+#     B2 external uncoated 2.50 + 50 x 0.005  = 2.75 mm
+#     B4 external coated   0.80 + 50 x 0.00305 = 0.95 mm
+#   This file uses the UNCOATED outer figure (2.75 mm). If you qualify a
+#   permanent polymer coating per IPC-CC-830, change the 2.75 mm values to
+#   0.95 mm - but qualify the coating first, and note that coating a board for a
+#   paint-spraying aircraft is wise regardless.
+#
+#   IEC 60664-1 Table F.4 creepage, pollution degree 2, material group IIIa,
+#   reinforced = 2 x basic. Working voltage across the barrier is 550 V DC,
+#   which falls between table rows, so this uses the next row up (630 V):
+#     basic 6.3 mm, reinforced 12.6 mm.
+#   CONFIRM the 630 V row against Table F.4 before release. The 400 V (4.0 mm)
+#   and 800 V (8.0 mm) material-group-III rows are confirmed from TI SLUP419,
+#   which reproduces the table; the 630 V row is interpolated from them.
+#
+#   POLLUTION DEGREE IS A DECISION YOU OWE THIS DESIGN. PD2 assumes a sealed
+#   enclosure. This is a paint-spraying aircraft. If the primary can see paint
+#   mist or condensation, PD3 applies and every creepage figure grows by roughly
+#   1.6x - about 20 mm reinforced. Decide before any re-layout, because it sets
+#   the barrier width and therefore the whole floor plan.
+# =============================================================================
+
+
+# -----------------------------------------------------------------------------
+# 1. Secondary baseline. V_DS stress on the SR is about 2 x Vout + ringing,
+#    so 110-130 V peak -> IPC-2221B 101-150 V row.
+# -----------------------------------------------------------------------------
+(rule "sec_150V_outer"
+  (layer outer)
+  (constraint clearance (min 0.6mm))
+  (condition "(A.hasNetclass('SEC_PWR') || A.hasNetclass('SEC_SIG')) && (B.hasNetclass('SEC_PWR') || B.hasNetclass('SEC_SIG'))"))
+
+(rule "sec_150V_inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "(A.hasNetclass('SEC_PWR') || A.hasNetclass('SEC_SIG')) && (B.hasNetclass('SEC_PWR') || B.hasNetclass('SEC_SIG'))"))
+
+
+# -----------------------------------------------------------------------------
+# 2. 550 V primary spacing. Any HV item against any other net, including
+#    HV against HV (/DC_BUS+ to /SW is the full bus).
+#    The /GATE_HS and /VCC_DRV_HS carve-out to /SW is rule 7a, at the bottom.
+# -----------------------------------------------------------------------------
+(rule "HV550_outer"
+  (layer outer)
+  (constraint clearance (min 2.75mm))
+  (condition "A.hasNetclass('HV_PRI') || A.hasNetclass('HV_FLOAT_HS') || B.hasNetclass('HV_PRI') || B.hasNetclass('HV_FLOAT_HS')"))
+
+(rule "HV550_inner"
+  (layer inner)
+  (constraint clearance (min 0.375mm))
+  (condition "A.hasNetclass('HV_PRI') || A.hasNetclass('HV_FLOAT_HS') || B.hasNetclass('HV_PRI') || B.hasNetclass('HV_FLOAT_HS')"))
+
+
+# -----------------------------------------------------------------------------
+# 3. Hole-to-hole and via spacing on HV nets. A 550 V barrel is as much a
+#    conductor as a track, and the board default (0.25 mm) does not know that.
+# -----------------------------------------------------------------------------
+(rule "HV550_hole_clearance"
+  (constraint hole_clearance (min 2.75mm))
+  (condition "A.hasNetclass('HV_PRI') || A.hasNetclass('HV_FLOAT_HS')"))
+
+(rule "HV550_hole_to_hole"
+  (constraint hole_to_hole (min 2.75mm))
+  (condition "A.hasNetclass('HV_PRI') || A.hasNetclass('HV_FLOAT_HS')"))
+
+
+# -----------------------------------------------------------------------------
+# 4. THE ISOLATION BARRIER: 480 V primary to 48 V secondary, reinforced.
+#    This is the rule that protects the airframe, the battery, the flight
+#    controller and anyone touching the aircraft. Nothing else in this file
+#    matters as much.
+#
+#    4a uses KiCad 10's creepage constraint (surface path). If your build
+#    rejects it, delete 4a - but then rule 5's drawn barrier is doing the real
+#    work and you must keep it.
+# -----------------------------------------------------------------------------
+(rule "iso_barrier_creepage"
+  (constraint creepage (min 12.6mm))
+  (condition "(A.hasNetclass('HV_PRI') || A.hasNetclass('HV_FLOAT_HS') || A.hasNetclass('PRI_RTN')) && (B.hasNetclass('SEC_PWR') || B.hasNetclass('SEC_SIG'))"))
+
+(rule "iso_barrier_clearance"
+  (constraint clearance (min 12.6mm))
+  (condition "(A.hasNetclass('HV_PRI') || A.hasNetclass('HV_FLOAT_HS') || A.hasNetclass('PRI_RTN')) && (B.hasNetclass('SEC_PWR') || B.hasNetclass('SEC_SIG'))"))
+
+
+# -----------------------------------------------------------------------------
+# 5. The barrier as a drawn keepout, on every layer.
+#    Draw ONE rule area named exactly ISO_BARRIER as a band across the board
+#    between the primary and secondary halves, on all copper layers, at least
+#    12.6 mm wide (or your chosen reinforced figure). Nothing may live in it.
+#
+#    This is worth having even with rule 4, for two reasons: the layout engineer
+#    can see it, and it also catches copper that is only incidentally in the gap
+#    (an unrelated net crossing the barrier breaks the isolation just as surely).
+#    T1 and U6 are the only parts permitted to bridge it, and they bridge it
+#    inside their own certified insulation, not across the PCB surface.
+# -----------------------------------------------------------------------------
+(rule "iso_barrier_no_copper"
+  (constraint disallow track via pad zone hole)
+  (condition "A.insideArea('ISO_BARRIER')"))
+
+
+# -----------------------------------------------------------------------------
+# 6. Board edge. The stackup has edge_plating = yes, which would plate the edge
+#    and bring 550 V to a surface a person can touch. TURN IT OFF (DCDC-22);
+#    this rule is the backstop, not the fix.
+#    Measured today: /DC_BUS+ on In1 is 2.22 mm from the edge.
+# -----------------------------------------------------------------------------
+(rule "HV_edge_clearance"
+  (constraint edge_clearance (min 2.75mm))
+  (condition "A.hasNetclass('HV_PRI') || A.hasNetclass('HV_FLOAT_HS')"))
+
+
+# -----------------------------------------------------------------------------
+# 7. Current-carrying width floors. These are NOT design widths - they are the
+#    threshold below which routing is certainly wrong, so that signal-width
+#    routing on a power net fails DRC instead of passing it.
+#    On the board as received: Net-(Q3-S) is 0.25 mm x 184 mm at about 40 A rms,
+#    and /VOUT_OUT+ is 0.25 mm x 142 mm at 50 A. Those fuse under load.
+#    The real answer is pours or bus bars; see the master prompt.
+# -----------------------------------------------------------------------------
+(rule "HV_PRI_width_floor"
+  (constraint track_width (min 3.0mm))
+  (condition "A.hasNetclass('HV_PRI')"))
+
+(rule "SEC_PWR_width_floor"
+  (constraint track_width (min 10.0mm))
+  (condition "A.hasNetclass('SEC_PWR')"))
+
+
+# =============================================================================
+# EXCEPTIONS - must stay last, and each one is deliberately as narrow as
+# possible. Every line below is a place where the DRC stops protecting you and
+# a person has to.
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# 7a. Bootstrap rail to its own switch node. /GATE_HS and /VCC_DRV_HS ride on
+#     /SW about 15-20 V above it, so they need ordinary spacing to /SW and full
+#     550 V spacing to everything else - which rule 2 already gives them.
+#     Without this, the Q1 gate pad (0.635 mm from the driver-source pad after
+#     the pin-map fix) could never pass.
+# -----------------------------------------------------------------------------
+(rule "boot_rail_to_own_switch_node"
+  (constraint clearance (min 0.3mm))
+  (condition "(A.hasNetclass('HV_FLOAT_HS') && B.NetName == '/SW') || (A.NetName == '/SW' && B.hasNetclass('HV_FLOAT_HS'))"))
+
+# -----------------------------------------------------------------------------
+# 7b. Package-determined pin spacing on the precharge switches Q5/Q6.
+#     TO-220 pin pitch is 2.54 mm and the pads leave a 0.635 mm gap between
+#     Net-(Q5-D) and /DC_BUS+ - the full bus during precharge. No layout can
+#     widen it, because the package sets it.
+#
+#     THIS EXCEPTION IS ONLY DEFENSIBLE IF ALL FOUR HOLD, AND A PERSON MUST
+#     CHECK THEM - KiCad cannot:
+#       1. The package is rated for the voltage across its own pins.
+#       2. The pads are narrowed to the minimum that still solders reliably.
+#       3. The copper diverges to the full 2.75 mm within a few mm of the pads.
+#       4. The area is conformal coated, or a slot is milled between the pins.
+#     If you would rather not carry that review, the better answer is to move
+#     both precharge switches to the DC_BUS- side (which also solves the
+#     floating-gate-drive problem in DCDC-13) or use a package with real
+#     creepage between terminals.
+#
+#     Note what is NOT excepted here. J_HV1 gives 2.48 mm between /HV_IN+ and
+#     DC_BUS- against the 2.75 mm it needs. That is left failing on purpose:
+#     the fix is an HV-rated terminal block (DCDC-17), not a rule.
+# -----------------------------------------------------------------------------
+(rule "package_fixed_pin_gap_Q5_Q6"
+  (constraint clearance (min 0.6mm))
+  (condition "A.Type == 'Pad' && B.Type == 'Pad' && ((A.memberOfFootprint('Q5') && B.memberOfFootprint('Q5')) || (A.memberOfFootprint('Q6') && B.memberOfFootprint('Q6')))"))

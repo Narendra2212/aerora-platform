@@ -1,0 +1,17 @@
+# AD-P24 Phase 2 Step 4 - dataset QA thresholds.
+version: "1.0"
+min_valid_depth_fraction: 0.05        # reject frames that see (almost) nothing
+min_target_wall_fraction: 0.02        # reject frames where the target wall is not in view
+depth_semantic_agreement: 0.995       # valid-depth <=> semantic != void
+normal_unit_tolerance: 0.08           # | |n| - 1 | mean over valid pixels (8-bit quantisation ~0.01)
+min_lidar_points: 500
+rgb_min_std: 3.0                      # blank-image guard (0..255)
+rgb_max_saturated_fraction: 0.98
+# near-duplicates: 16x16 quantised thumbnail signature (adp24.qa.qa.thumb_signature); identical across scenes -> Q15
+isaac_depth_tolerance_m: 0.05         # median |isaac - analytic| depth (Isaac backend only)
+isaac_depth_min_overlap: 0.5          # fraction of analytic-valid pixels also valid in Isaac depth
+splits:
+  salt: "adp24-split-v1"              # NEVER change: changes test-set membership
+  train: 0.8
+  val: 0.1
+  test: 0.1

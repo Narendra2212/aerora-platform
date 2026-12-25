@@ -1,0 +1,54 @@
+# AD-P24 multi-task perception model (TensorFlow). Development configuration.
+# Nothing trained with this config is a flight model. Promotion requires evaluation + human approval.
+version: "1.0"
+model_name: adp24_perception_mt
+model_version: "0.1.0"
+
+input:
+  height: 352          # 1280x720 resized (aspect ~1.82 vs 1.78); ASSUMED edge-friendly size
+  width: 640
+
+model:
+  width_multiplier: 1.0
+  stages: [[16, 1, 1], [24, 2, 2], [40, 2, 2], [80, 3, 2], [160, 2, 2]]   # [filters, blocks, stride]
+  expansion: 4
+  decoder_filters: 64
+  dropout: 0.1
+  bn_momentum: 0.9    # measured: 0.99 left BN stats unconverged in short runs (inference mIoU collapse)
+
+loss_weights:
+  semantic: 1.0
+  depth: 1.0
+  normals: 0.5
+  paintable: 0.5
+  coated: 0.5
+  standoff: 0.2
+  incidence: 0.1
+
+train:
+  seed: 42
+  batch_size: 8
+  epochs: 30
+  learning_rate: 0.001
+  weight_decay: 0.0001
+  warmup_steps: 200
+  max_steps: null            # optional hard cap (smoke tests)
+  mixed_precision: false     # enable on GPU after a smoke run proves numerical stability
+  deterministic_ops: false   # true = bit-reproducible but slower
+  augment:
+    hflip: 0.5
+    brightness: 0.2
+    contrast: 0.2
+    noise_std: 0.01
+  class_weights: auto        # median-frequency balancing from the train split (person/obstacle upweighted)
+  safety_class_min_weight: 2.0
+
+eval:
+  depth_cap_m: 30.0          # metrics computed on 0.1..cap (most painting work is < 10 m)
+
+promotion_gates:             # minimum to be ELIGIBLE for 'candidate' (human approval still required)
+  semantic_miou: 0.60
+  person_recall: 0.90
+  depth_abs_rel: 0.15
+  normals_mean_angle_deg: 15.0
+  standoff_mae_m: 0.15

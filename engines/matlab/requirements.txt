@@ -1,0 +1,6 @@
+# Core dependencies -- nothing added beyond what Phase 37 actually requires.
+# All new modules (exceptions, permissions, snapshot, config, evidence,
+# task_registry upgrades) use only the Python standard library.
+anthropic>=0.40.0
+matlabengine
+pytest>=8.0.0

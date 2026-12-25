@@ -1,0 +1,8 @@
+# AD-P24 worker tools/training venv (created by task setup_training_env at $ADP24_VENV).
+# tensorflow[and-cuda] pulls matching NVIDIA CUDA/cuDNN wheels; Blackwell (RTX PRO 4500, sm_120)
+# support in TF 2.20 wheels is UNVERIFIED - gpu_smoke.py reports the truth after install.
+tensorflow[and-cuda]==2.20.0
+numpy>=1.26,<2.3
+pillow>=10.0
+pyyaml>=6.0
+jsonschema>=4.0
