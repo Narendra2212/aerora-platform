@@ -73,7 +73,7 @@
     "env_from": ["AERORA_AWS_PROFILE", "AERORA_AWS_REGION", "AERORA_WORKER_INSTANCE", "AERORA_S3_BUCKET", "AWS_CONFIG_FILE", "AWS_SHARED_CREDENTIALS_FILE"],
     "timeout": 3700,
     "policy": {
-      "read": ["aerora_status", "adp24_task_status", "aws_artifacts", {"tool": "adp24_worker", "args": {"action": "state"}}],
+      "read": ["aerora_status", "adp24_task_status", "aws_artifacts", {"tool": "adp24_worker", "args": {"action": "state"}}, {"tool": "adp24_cost", "args": {"action": "report"}}],
       "critical": [{"tool": "adp24_worker", "args": {"action": ["start", "stop"]}}]
     },
     "actions": [
