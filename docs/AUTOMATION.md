@@ -54,6 +54,8 @@ The limits in this example are not a recommendation. A run changes nothing in th
 
 The run stops at the budget or the longest time, whichever comes first, and keeps ten minutes back for stopping the worker. The worker is stopped after a success, a failure, a stop by you, and when Aerora closes. If your computer loses power or its connection, the automatic stop on the worker itself ends it after 30 idle minutes or at the time limit, and Aerora checks again when it opens. The budget is an estimate from the list price of the worker. Storage and transfer are extra, so also set a budget alarm in AWS.
 
+Steps 2 and 3 need a passed Isaac Sim sensor check (the simulator task `step1`). Aerora looks for it before it starts the worker, and refuses the run if it is missing. The smoke test does not need it.
+
 A kept model is not approved for flight.
 
 ## Parametric CAD

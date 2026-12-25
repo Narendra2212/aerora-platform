@@ -198,10 +198,12 @@ def test_code_is_generated_only_for_the_model_that_passed(store, ws, tmp_path, m
 
 # ---- vision ----
 
-def aws(miou="0.80", fail=None, state=None, slow=False):
+def aws(miou="0.80", fail=None, state=None, slow=False, gate=True):
     state = state if state is not None else {"on": False}
 
     async def answer(tool, args):
+        if tool == "aerora_status":
+            return {"step1_gate": {"validated": gate}} if gate is not None else {}
         if tool == "adp24_worker":
             if args["action"] == "start":
                 state["on"] = True
@@ -248,6 +250,20 @@ def test_vision_keeps_only_a_better_model_and_always_stops_the_worker(store):
         assert store.setting("vision.champion") == best
         assert "Keep it" in (await finish(hub, "vision_pipeline", BUDGET | {"purpose": "create test set"}))["result"]
         assert "at least 20" in (await finish(hub, "vision_pipeline", BUDGET | {"purpose": "train", "budget_usd": 0.1}))["result"]
+    asyncio.run(go())
+
+
+def test_vision_does_not_pay_for_real_data_before_the_simulator_check_passed(store):
+    async def go():
+        for gate in (False, None):  # failed, and unknown
+            answer, state = aws(gate=gate)
+            sv, hub = vision(store, answer)
+            store.save_setting("vision.test_set", None)
+            assert "sensor check has not passed" in (await finish(hub, "vision_pipeline", BUDGET | {"purpose": "create test set"}))["result"]
+            store.save_setting("vision.test_set", {"dataset": "exam", "seed": 990001})
+            assert "sensor check has not passed" in (await finish(hub, "vision_pipeline", BUDGET | {"purpose": "train"}))["result"]
+            assert {t for t, _ in hub.connectors["simulation"].calls} == {"aerora_status"}  # the worker was never started
+            assert (await finish(hub, "vision_pipeline", BUDGET | {"purpose": "smoke test"}))["status"] == "done"
     asyncio.run(go())
 
 

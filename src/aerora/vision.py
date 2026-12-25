@@ -71,6 +71,11 @@ class Vision:
             raise RuleError("A fixed test set already exists, and the current model was scored on it. Keep it, so that scores stay comparable")
         if not making_test_set and args["seed"] == (test_set or {}).get("seed", TEST_SEED):
             raise RuleError("Training data needs a different seed than the test set")
+        if not smoke:  # the worker refuses to publish real data without this, but only after the GPU time is spent
+            gate = (await self.hub.child(run, "simulation", "aerora_status", {})).get("step1_gate") or {}
+            if gate.get("validated") is not True:
+                raise RuleError("The Isaac Sim sensor check has not passed, so real data would be refused after paying for the GPU. "
+                                "The worker was not started. Run the simulator task 'step1' until it passes. A smoke test still works")
         state = await self.hub.child(run, "simulation", "adp24_worker", {"action": "state"})
         if state["state"] != "stopped":
             raise RuleError(f"The worker is {state['state']}. Stop it first, so that this run controls its cost")
