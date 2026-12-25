@@ -29,3 +29,7 @@ slprj/
 *.slxc
 *.asv
 *.autosave
+engines/simulation/reports/releases/
+engines/simulation/reports/tasks/
+engines/matlab/backups/
+engines/matlab/change_log.jsonl

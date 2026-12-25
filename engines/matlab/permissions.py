@@ -19,6 +19,7 @@ declared risk level of the specific target? Claude cannot override this --
 it lives in Python and runs regardless of what Claude's tool_use asks for.
 """
 
+import re
 from dataclasses import dataclass
 from enum import Enum
 
@@ -108,20 +109,30 @@ TOOL_POLICY = {
     # final report.
 }
 
-# Subsystem name fragments that escalate ANY mutation on them to CRITICAL,
+# Whole words in a block path that escalate ANY mutation on them to CRITICAL,
 # regardless of the tool's base risk level -- this is how "arming logic"
 # or "failsafe logic" gets extra scrutiny even via an ordinary set_param.
 CRITICAL_SUBSYSTEM_MARKERS = (
-    "arming", "arm", "disarm", "failsafe", "fail_safe", "fail-safe", "fail safe",
-    "pwm", "mixer", "watchdog",
+    "arm", "arming", "armed", "disarm", "disarming", "failsafe", "fail safe",
+    "pwm", "mixer", "watchdog", "motor", "motors", "esc", "throttle",
+    # flight-control gains and sensor fusion (see the CRITICAL definition above)
+    "pid", "attitude", "ahrs", "ekf", "kalman", "sensor fusion",
+    "geofence", "kill", "rth", "rtl",
 )
+
+
+def _words(path: str) -> str:
+    """'MotorOutput_1/PIDController' -> ' motor output pid controller '. Matching
+    whole words avoids false alarms such as "Alarm" or "Harmonic" for "arm"."""
+    spaced = re.sub(r"([a-z])([A-Z])|([A-Z]+)([A-Z][a-z])", r"\1\3 \2\4", path or "")
+    return " " + " ".join(re.findall(r"[a-z]+", spaced.lower())) + " "
 
 
 def classify_target_risk(block_path: str, base_risk: RiskLevel) -> RiskLevel:
     """Escalate risk to CRITICAL if the target path suggests a
     safety-critical subsystem, regardless of the tool's base risk level."""
-    path_lower = (block_path or "").lower()
-    if any(marker in path_lower for marker in CRITICAL_SUBSYSTEM_MARKERS):
+    words = _words(block_path)
+    if any(f" {marker} " in words for marker in CRITICAL_SUBSYSTEM_MARKERS):
         return RiskLevel.CRITICAL
     return base_risk
 
@@ -157,7 +168,7 @@ def check_permission(tool_name: str, block_path: str, ctx: PermissionContext) ->
             raise PermissionDeniedError(
                 f"Refused: '{tool_name}' targets a CRITICAL subsystem ({block_path}). "
                 "This requires explicit critical_ack=True on the session before proceeding -- "
-                "arming/failsafe/PWM/mixer/watchdog changes are not permitted through the "
+                "arming/failsafe/motor-output/flight-control/sensor-fusion changes are not permitted through the "
                 "ordinary IMPLEMENT+backup gate alone.",
                 risk_level=risk.value, reason="critical_ack_required",
             )

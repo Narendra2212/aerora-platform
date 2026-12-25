@@ -105,7 +105,10 @@ def _tool_schema_for_mode(mode: str):
     """Phase 26: an AUDIT/VERIFY task never even sees mutating-tool
     definitions. This is the enforcement, not just an instruction --
     Claude cannot request a tool that was never offered to it."""
-    if mode in ("AUDIT", "VERIFY"):
+    if mode == "AUDIT":  # strictly read-only: no file copies, simulations or builds either
+        blocked = MUTATING_TOOLS | EXECUTION_TOOLS | {"backup_model"}
+        return [t for t in CLAUDE_TOOL_SCHEMA if t["name"] not in blocked]
+    if mode == "VERIFY":
         return [t for t in CLAUDE_TOOL_SCHEMA if t["name"] not in MUTATING_TOOLS]
     return CLAUDE_TOOL_SCHEMA
 
@@ -210,6 +213,13 @@ def cmd_queue(args):
         session.set_mode("IMPLEMENT")
 
     tasks_by_id = {t["id"]: t for t in tasks}
+    # The operator names each critical task on the command line. The queue file
+    # cannot authorize itself, and the acknowledgement never outlives its task.
+    acked = {i for i in (args.critical_ack_tasks or "").split(",") if i}
+    unknown = acked - tasks_by_id.keys()
+    if unknown:
+        session.stop()
+        raise SystemExit(f"--critical-ack-tasks names unknown tasks: {', '.join(sorted(unknown))}")
     try:
         while True:
             ready = [tid for tid in registry.next_ready_tasks() if tid in tasks_by_id]
@@ -224,6 +234,7 @@ def cmd_queue(args):
             pkg.task_description = t
             pkg.record_timestamp("started")
 
+            session.set_critical_ack(task_id in acked)
             verdict, run_evidence = run_task(client, cfg, session, t["prompt"], mode=t.get("mode", "IMPLEMENT"))
             pkg.changes = {"tool_calls": run_evidence.get("tool_calls", [])}
             pkg.final_state = {"final_text": run_evidence.get("final_text", "")}
@@ -318,6 +329,8 @@ if __name__ == "__main__":
     p_queue.add_argument("queue_file")
     p_queue.add_argument("--model-path", required=True)
     p_queue.add_argument("--implement", action="store_true")
+    p_queue.add_argument("--critical-ack-tasks", default="",
+                         help="Comma-separated task IDs whose CRITICAL changes you authorize, e.g. ARM-002")
     p_queue.set_defaults(func=cmd_queue)
 
     p_pid004 = sub.add_parser("pid004", help="Run the dedicated read-only PID-004 timing audit")
