@@ -1,5 +1,6 @@
 """Starts the real MCP wrapper with a stand-in for matlab.engine."""
 import asyncio
+import hashlib
 import json
 import os
 import sys
@@ -12,7 +13,12 @@ from mcp.client.stdio import stdio_client
 HERE = Path(__file__).parent
 STUB = '''
 class MatlabExecutionError(Exception): pass
+class TimeoutError(Exception): pass
+class _Job:
+    def __init__(self, text): self.text = text
+    def result(self, timeout): return '{"error": "", "checks": [], "sent": ' + self.text + '}'
 class _E:
+    def aerora_run_scenario(self, model, text, background): return _Job(text)
     def eval(self, *a, **k): return ['copy']
     def get_param(self, path, name, **k): return 'off' if name == 'Dirty' else ''
     def __getattr__(self, name):
@@ -36,6 +42,13 @@ def test_wrapper_lists_tools_and_refuses_unacknowledged_critical_change(tmp_path
             await s.initialize()
             tools = {t.name: t.input_schema["properties"] for t in (await s.list_tools()).tools}
             assert "critical_ack" in tools["set_param"] and "critical_ack" not in tools["get_solver_info"]
+            synced = json.loads((await s.call_tool("sync_model", {})).content[0].text)
+            assert synced["sha256"] == hashlib.sha256((tmp_path / "copy.slx").read_bytes()).hexdigest()
+            fault = {"name": "GPS", "stop_time": 60, "variables": [{"name": "F", "value": 1}], "checks": [{"signal": "alt", "max": 5, "after": 2}]}
+            ran = await s.call_tool("run_scenario", {"scenario": fault})
+            assert json.loads(ran.content[0].text)["sent"] == {"stop_time": 60, "variables": fault["variables"], "checks": [{"signal": "alt", "after": 2, "until": 60}]}
+            unsafe = await s.call_tool("run_scenario", {"scenario": fault | {"variables": [{"name": "x'); delete('*", "value": 1}]}})
+            assert unsafe.is_error
             args = {k: "1" for k in tools["set_param"] if k != "critical_ack"}
             args["block_path"] = "copy/Attitude PID/Gain"
             backup = await s.call_tool("backup_model", {})

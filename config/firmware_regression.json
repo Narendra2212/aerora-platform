@@ -1,0 +1,68 @@
+{
+ "help": "See docs/AUTOMATION.md. For each scenario set 'variables' to [{\"name\": <suggested_variable>, \"value\": 1}] once the model has that fault input, and 'checks' to [{\"signal\": <logged signal>, \"label\": ..., \"after\": s, \"until\": s, \"min\": n, \"max\": n}].",
+ "scenarios": [
+  {
+   "name": "Nominal flight",
+   "about": "Take-off, hover and landing without a fault",
+   "fault": false,
+   "suggested_variable": null,
+   "stop_time": 60,
+   "variables": [],
+   "checks": []
+  },
+  {
+   "name": "Barometer reads zero",
+   "about": "The barometer returns zero during hover. The aircraft must reject it and hold height",
+   "fault": true,
+   "suggested_variable": "AERORA_FAULT_BARO_ZERO",
+   "stop_time": 60,
+   "variables": [],
+   "checks": []
+  },
+  {
+   "name": "Barometer frozen",
+   "about": "The barometer repeats its last value during a climb",
+   "fault": true,
+   "suggested_variable": "AERORA_FAULT_BARO_FROZEN",
+   "stop_time": 60,
+   "variables": [],
+   "checks": []
+  },
+  {
+   "name": "GPS loss",
+   "about": "The GPS fix is lost during position hold",
+   "fault": true,
+   "suggested_variable": "AERORA_FAULT_GPS_LOSS",
+   "stop_time": 60,
+   "variables": [],
+   "checks": []
+  },
+  {
+   "name": "Command link loss",
+   "about": "The command link stops. The defined failsafe must start",
+   "fault": true,
+   "suggested_variable": "AERORA_FAULT_LINK_LOSS",
+   "stop_time": 60,
+   "variables": [],
+   "checks": []
+  },
+  {
+   "name": "Motor failure",
+   "about": "One motor stops during hover at maximum take-off mass",
+   "fault": true,
+   "suggested_variable": "AERORA_FAULT_MOTOR_1",
+   "stop_time": 60,
+   "variables": [],
+   "checks": []
+  },
+  {
+   "name": "Tether power loss",
+   "about": "Tether power stops and the battery must take over without a controller reset",
+   "fault": true,
+   "suggested_variable": "AERORA_FAULT_TETHER_LOSS",
+   "stop_time": 60,
+   "variables": [],
+   "checks": []
+  }
+ ]
+}

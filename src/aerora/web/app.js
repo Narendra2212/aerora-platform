@@ -10,13 +10,14 @@ function h(tag, props = {}, ...kids) {
     else if (k in el && k !== "list") el[k] = v;
     else el.setAttribute(k, v);
   }
-  el.append(...kids.flat().filter((x) => x !== null && x !== undefined && x !== false));
+  el.append(...kids.flat(3).filter((x) => x !== null && x !== undefined && x !== false));
   return el;
 }
 
 async function api(path, body, method) {
   const res = await fetch("/api" + path, body ? { method: method || "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
   const data = await res.json();
+  if (res.status === 401 && data.sign_in && path !== "/sign-in") signIn();
   if (!res.ok) throw new Error(data.error || "Something went wrong");
   return data;
 }
@@ -37,9 +38,9 @@ function action(label, fn, props = {}) {
 }
 
 const words = (s) => String(s).replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase());
-const NAMES = { mpn: "Part number", unit_cost_inr: "Unit cost (INR)", unit_mass_g: "Unit mass (g)", takeoff_mass_kg: "Take-off mass (kg)", duration_min: "Duration (min)", sha256: "SHA-256" };
+const NAMES = { mpn: "Part number", unit_cost_inr: "Unit cost (INR)", unit_mass_g: "Unit mass (g)", mass_kg: "Mass (kg)", weighed_mass_kg: "Weighed mass (kg)", tolerance_pct: "Tolerance (%)", x_mm: "X (mm)", y_mm: "Y (mm)", z_mm: "Z (mm)", uin: "UIN", gcs_version: "Ground station version", log_sha256: "Log SHA-256", auto_key: "Check key", takeoff_mass_kg: "Take-off mass (kg)", duration_min: "Duration (min)", sha256: "SHA-256" };
 const name = (k) => NAMES[k] || words(k);
-const TONE = { critical: "red", failed: "red", unknown: "red", problem: "red", incident: "red", error: "red", missing: "red", high: "amber", blocked: "amber", pending: "amber", review: "amber", running: "amber", "in progress": "amber", open: "amber",
+const TONE = { critical: "red", failed: "red", unknown: "red", problem: "red", incident: "red", "over limit": "red", "not better": "red", "at risk": "amber", incomplete: "amber", "no data": "amber", working: "amber", undone: "amber", "not set up": "amber", "within limit": "green", applied: "green", installed: "green", accepted: "green", weighed: "green", in_service: "green", inspected: "green", error: "red", missing: "red", high: "amber", blocked: "amber", pending: "amber", review: "amber", running: "amber", "in progress": "amber", open: "amber",
   verified: "green", passed: "green", approved: "green", done: "green", ready: "green", closed: "green", released: "green", on: "green", implemented: "green", decided: "green" };
 const status = (s) => h("span", { className: `status ${TONE[s] || ""}` }, words(s));
 const when = (t) => t ? new Date(t).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "";
@@ -57,10 +58,12 @@ const bar = (title, ...kids) => h("div", { className: "bar" }, h("h1", {}, title
 const COLUMNS = {
   requirement: ["area", "method", "source"], task: ["area", "owner", "due", "priority"], milestone: ["area", "due", "exit_criteria"],
   decision: ["area", "choice"], change: ["area", "reason"], issue: ["area", "severity", "source"], risk: ["area", "effect", "severity", "occurrence", "detection", "rpn"],
-  test: ["area", "type", "criteria"], part: ["mpn", "supplier", "quantity", "unit_cost_inr", "unit_mass_g"], document: ["group", "revision", "reviewed_by"],
-  release: ["area", "version"], flight: ["date", "location", "configuration", "takeoff_mass_kg", "outcome"], evidence: ["path", "size"],
+  test: ["area", "type", "criteria"], part: ["assembly", "mpn", "supplier", "quantity", "stock", "unit_cost_inr", "unit_mass_g"], document: ["group", "number", "revision", "reviewed_by"],
+  mass: ["configurations", "mass_kg", "tolerance_pct", "x_mm", "y_mm", "z_mm"], parameter: ["fusion_name", "value", "unit", "minimum", "maximum"],
+  aircraft: ["serial_number", "configuration", "firmware_version", "weighed_mass_kg"], component: ["serial_number", "lot", "part", "supplier"],
+  release: ["area", "version"], flight: ["date", "location", "configuration", "duration_min", "outcome"], evidence: ["path", "size"],
 };
-const numeric = new Set(["rpn", "quantity", "unit_cost_inr", "unit_mass_g", "takeoff_mass_kg", "size", "duration_min"]);
+const numeric = new Set(["rpn", "quantity", "unit_cost_inr", "unit_mass_g", "takeoff_mass_kg", "size", "duration_min", "stock", "mass_kg", "weighed_mass_kg", "tolerance_pct", "x_mm", "y_mm", "z_mm", "value", "minimum", "maximum"]);
 
 function cell(item, col) {
   const v = col === "rpn" ? item.rpn : item.data[col];
@@ -82,12 +85,7 @@ async function recordsPage(kind) {
       all.length ? "Nothing matches this filter." : `No ${spec.label.toLowerCase()} yet.`));
   }
   draw();
-  const extra = [];
-  if (kind === "part") {
-    const sum = (k) => all.reduce((t, i) => t + (i.data[k] || 0) * (i.data.quantity || 0), 0);
-    const gaps = all.filter((i) => !i.data.quantity || i.data.unit_cost_inr === undefined || i.data.unit_mass_g === undefined).length;
-    if (all.length) extra.push(h("p", {}, `Total cost ₹${sum("unit_cost_inr").toLocaleString()}, total mass ${sum("unit_mass_g").toLocaleString()} g.` + (gaps ? ` ${gaps} parts are missing a quantity, cost or mass, so the totals are too low.` : "")));
-  }
+  const extra = EXTRA[kind] ? await EXTRA[kind](all) : [];
   if (kind === "risk") extra.push(h("p", { className: "muted" }, "RPN is severity × occurrence × detection, each scored from 1 to 10. Records without all three scores have no RPN yet."));
   return [bar(spec.label, search, pick, h("button", { className: "primary", type: "button", onclick: () => kind === "evidence" ? evidenceForm() : editItem(kind) }, "Add")), extra, list];
 }
@@ -101,7 +99,7 @@ function field(key, spec, value = "") {
   let input;
   if (Array.isArray(spec)) input = h("select", { name: key }, h("option", { value: "" }, "Not set"), spec.map((s) => h("option", { value: s, selected: s === value }, words(s))));
   else if (spec === "score") input = h("input", { name: key, type: "number", min: 1, max: 10, value });
-  else input = h("input", { name: key, type: spec, step: spec === "number" ? "any" : "", value });
+  else input = h("input", { name: key, type: spec === "signed" ? "number" : spec, step: spec === "number" || spec === "signed" ? "any" : "", value });
   return h("label", {}, name(key), input);
 }
 
@@ -153,8 +151,48 @@ async function openItem(ref) {
     h("h2", {}, "History"),
     table(["When", "Who", "What"], i.history.map((x) => [when(x.ts), x.actor, x.action === "status" ? `${words(x.detail.from)} to ${x.detail.to.replaceAll("_", " ")}${x.detail.note ? `: ${x.detail.note}` : ""}` : words(x.action)]), ""),
     h("div", { className: "bar", style: "margin:16px 0 0" }, !locked && h("button", { type: "button", className: "primary", onclick: () => editItem(i.kind, i) }, "Edit"),
-      locked && i.kind !== "evidence" && h("span", { className: "muted" }, "Locked. Change the status to reopen it."), closeButton()));
+      locked && i.kind !== "evidence" && h("span", { className: "muted" }, "Locked. Change the status to reopen it."),
+      i.kind === "aircraft" && action("Make build record", async () => { const r = await api(`/aircraft/${ref}/record`, {}); show(h("h1", {}, "Build record"), files(r.files), r.gaps.length > 0 && h("p", {}, `Marked as missing: ${r.gaps.join(", ")}.`), closeButton()); }),
+      closeButton()));
 }
+
+const fileLink = (path) => h("a", { href: `/api/files?path=${encodeURIComponent(path)}`, download: "" }, path.split("/").pop());
+const files = (paths) => h("div", { className: "bar" }, paths.map(fileLink));
+
+/* Sends a file from this computer into the workspace, and returns its path there. */
+async function upload(input) {
+  if (!input.files.length) throw new Error("Choose a file first");
+  const f = input.files[0], res = await fetch(`/api/upload?name=${encodeURIComponent(f.name)}`, { method: "POST", body: f }), data = await res.json();
+  if (!res.ok) throw new Error(data.error);
+  return data.path;
+}
+
+/* ---- extra tools above some record lists ---- */
+const EXTRA = {
+  async part(all) {
+    const [sums, boards] = await Promise.all([api("/bom"), api("/boards")]);
+    const design = h("select", { "aria-label": "KiCad design" }, boards.map((b) => h("option", { value: b.path }, b.name))), csv = h("input", { type: "file", accept: ".csv", "aria-label": "Price file" });
+    const report = (r) => show(h("h1", {}, "Import result"), table(["What", "Result"], Object.entries(r).map(([k, v]) => [words(k), Array.isArray(v) ? v.join(", ") || "None" : String(v)]), ""), closeButton());
+    return [h("section", { className: "panel" }, h("h2", {}, "Import parts"),
+      h("div", { className: "bar" }, design, action("Import from KiCad", async () => { report(await api("/bom/kicad", { design: design.value })); render(); }, { disabled: !boards.length }), action("Import from Fusion", () => callTool("aerora", "import_fusion_parts", {}, "Import parts from Fusion"))),
+      h("div", { className: "bar", style: "margin:0" }, csv, action("Add prices and stock", async () => { report(await api("/bom/prices", { path: await upload(csv) })); render(); })),
+      h("p", { className: "muted" }, "The price file is a CSV with the columns MPN, Unit cost INR, Stock, Supplier and Unit mass g.")),
+      all.length > 0 && table(["Assembly", "Lines", "Pieces", "Cost (INR)", "Mass (g)", "Missing data", "Short of stock"], Object.entries(sums).map(([a, t]) => [a, num(t.lines), num(t.pieces), num(t.cost_inr), num(t.mass_g),
+        t.no_cost || t.no_mass || t.no_quantity ? h("span", { className: "amber" }, `${t.no_cost} without cost, ${t.no_mass} without mass, ${t.no_quantity} without quantity. Totals are too low.`) : "None", t.short.join(", ") || "None recorded"]), ""), h("h2", {}, "Parts")];
+  },
+  async flight() {
+    const tests = await api("/items?kind=test"), log = h("input", { type: "file", accept: ".csv,.tlog,.ulg", "aria-label": "Flight log" });
+    const test = h("select", { "aria-label": "Test" }, h("option", { value: "" }, "No test"), tests.map((t) => h("option", { value: t.ref }, `${t.ref} ${t.title}`)));
+    return [h("section", { className: "panel" }, h("h2", {}, "Import a flight log"), h("div", { className: "bar" }, log, test, action("Import and check", async () => {
+      const r = await api("/flights/import", { path: await upload(log), tests: test.value ? [test.value] : [] });
+      show(h("h1", {}, `${r.flight}: ${r.outcome || (Object.keys(r.problems).length ? "Problems found" : "No problem found")}`), table(["Problem", "Severity", "What happened", "At"], Object.entries(r.problems).map(([k, p]) => [k, status(p.severity), p.detail, `${p.at_s} s`]), "None."),
+        h("p", {}, `Checked: ${r.checked.join(", ") || "nothing"}.`), r.not_in_log.length > 0 && h("p", { className: "amber" }, `This log has no data to check: ${r.not_in_log.join(", ")}.`), closeButton()); render();
+    }, { className: "primary" })), h("p", { className: "muted" }, "CSV, MAVLink telemetry (.tlog) and PX4 (.ulg) logs. The limits are starting values in config/flight_analysis.json. Set them for your aircraft."))];
+  },
+  aircraft: async () => [h("p", {}, "One record for each aircraft. Link its serialised components, tests, flights and issues to it. It can only be released when all of them are in order.")],
+  parameter: async () => [h("p", {}, "The values here can be sent to Fusion. Each name must match a user parameter in the Fusion design, and each needs a minimum and a maximum."),
+    h("div", { className: "bar" }, action("Update the Fusion model", async () => { const { cad } = await api("/automation"); if (!Object.keys(cad.table).length) throw new Error("Add a parameter with a value and a unit first"); await callTool("aerora", "update_cad", { parameters: cad.table }, "Update the model from the parameter table"); }, { className: "primary" }))],
+};
 
 /* ---- pages ---- */
 async function overviewPage() {
@@ -162,12 +200,13 @@ async function overviewPage() {
   return [bar("Overview", action("Refresh", render)),
     o.audit_broken_at && h("div", { className: "note" }, h("b", { className: "red" }, "The audit log was altered. "), `The first entry that does not match is number ${o.audit_broken_at}.`),
     o.unknown_runs > 0 && h("div", { className: "note" }, h("b", { className: "red" }, "Check these tools. "), `${o.unknown_runs} calls ended without an answer and may have taken effect. `, h("a", { href: "#approvals" }, "See the calls")),
-    h("div", { className: "facts" }, [[o.pending, "waiting for approval"], [o.open_issues, "open issues"], [`${o.verified} of ${o.requirements}`, "requirements verified"], [`${o.tasks_done} of ${o.tasks}`, "tasks done"], [`${ready} of ${o.dgca.length}`, "DGCA groups ready"]].map(([n, t]) => h("span", {}, h("b", {}, String(n)), ` ${t}`))),
+    h("div", { className: "facts" }, [[o.pending, "waiting for approval"], [o.overdue.length, "overdue tasks"], [o.open_issues, "open issues"], [`${o.verified} of ${o.requirements}`, "requirements verified"], [`${o.tasks_done} of ${o.tasks}`, "tasks done"], [`${ready} of ${o.dgca.length}`, "DGCA groups ready"]].map(([n, t]) => h("span", {}, h("b", {}, String(n)), ` ${t}`))),
     h("h2", {}, "Serious open issues"),
     table(["ID", "Issue", "Area", "Severity", "Status"], o.issues.map((i) => [refCell(i), i.title, i.data.area, status(i.data.severity), status(i.status)]), "None open."),
     h("div", { className: "cols" },
       h("section", {}, h("h2", {}, "Decisions waiting for you"), table(["ID", "Decision"], o.decisions.map((d) => [refCell(d), d.title]), "None waiting.")),
       h("section", {}, h("h2", {}, "Work in progress"), table(["ID", "Task", "Status"], o.doing.map((t) => [refCell(t), t.title, status(t.status)]), "No task has been started. Open Tasks to start one."),
+        h("h2", {}, "Blocked milestones"), table(["ID", "Milestone", "Why"], o.blocked_milestones.map((m) => [refCell(m), m.title, m.why.join(", ")]), "None that the records show."),
         h("h2", {}, "Milestones"), table(["ID", "Milestone", "Due", "Status"], o.milestones.map((m) => [refCell(m), m.title, m.data.due || "No date", status(m.status)]), "None yet.")))];
 }
 
@@ -176,12 +215,14 @@ function runPanel(r) {
   const decide = async (approve) => { await api(`/runs/${r.id}/decide`, { approve, confirm: confirm.value.trim() }); render(); };
   return h("section", { className: "panel" }, h("h2", {}, `${r.connector}: ${r.tool} `, status(r.status)),
     h("p", {}, `Asked by ${r.requested_by}, ${when(r.created_at)}.`, r.risk === "critical" && h("b", { className: "red" }, " Critical action.")), r.reason && h("p", {}, r.reason),
-    h("pre", {}, JSON.stringify(r.args, null, 2)), r.result && h("details", {}, h("summary", {}, "Result"), h("pre", {}, r.result)),
+    h("pre", {}, JSON.stringify(r.args, null, 2)), r.result && h("details", { open: r.status === "running" }, h("summary", {}, r.status === "running" ? "Progress" : "Result"), h("pre", {}, r.result)),
+    r.status === "running" && r.connector === "aerora" && action("Stop", async () => { await api(`/runs/${r.id}/cancel`, {}); toast("Stopping. The job cleans up first."); }),
     r.status === "pending" && h("div", { className: "bar" }, r.risk === "critical" && confirm, action("Approve and run", () => decide(true), { className: "primary" }), action("Reject", () => decide(false))));
 }
 
 async function approvalsPage() {
-  const runs = await api("/runs"), wait = runs.filter((r) => r.status === "pending"), rest = runs.filter((r) => r.status !== "pending");
+  const runs = await api("/runs"); if (runs.some((r) => r.status === "running")) refreshSoon();
+  const wait = runs.filter((r) => r.status === "pending"), rest = runs.filter((r) => r.status !== "pending");
   return [bar("Approvals", action("Refresh", render)), h("p", {}, "A tool call that can change something waits here. It runs once, exactly as shown."),
     wait.length ? wait.map(runPanel) : h("p", { className: "muted" }, "Nothing is waiting."),
     h("h2", {}, "Earlier calls"), rest.length ? rest.map(runPanel) : h("p", { className: "muted" }, "No calls yet.")];
@@ -249,8 +290,11 @@ async function gcsPage() {
 
 async function dgcaPage() {
   const d = await api("/dgca");
-  return [bar("DGCA certification", action("Build evidence pack", async () => { const r = await api("/dgca/pack", {}); toast(`Saved to ${r.path}. ${r.groups_ready} of ${r.groups_total} groups are ready.`); }, { className: "primary" })),
+  const n = d.drafts;
+  return [bar("DGCA certification", action("Draft all 14 documents", async () => { const r = await api("/dgca/documents", {}); toast(`Drafts are ready. ${r.gaps} gaps are marked.`); render(); }), action("Build evidence pack", async () => { const r = await api("/dgca/pack", {}); toast(`Saved to ${r.path}. ${r.groups_ready} of ${r.groups_total} groups are ready.`); }, { className: "primary" })),
     h("p", {}, "The group list comes from your certification repository. Confirm it with the testing agency before you apply."), h("p", { className: "muted" }, d.notice),
+    n && [h("h2", {}, "Latest drafts"), h("p", {}, `Made ${when(n.at)}. ${n.gaps} gaps are marked as missing. `, fileLink(n.gaps_file)), table(["Group", "Document", "Gaps", "Files"], n.documents.map((x) => [x.group, x.name, num(x.gaps), files(x.files)]), ""),
+      h("p", { className: "muted" }, "To fill a section, write its text in the group's document record under a line '## Section name', then draft again."), h("h2", {}, "Readiness")],
     table(["Group", "Document", "State", "Records"], d.groups.map((g) => [g.group, h("div", {}, g.name, g.problems.map((p) => h("div", { className: "red" }, p))), status(g.state),
       h("div", {}, g.documents.map((x) => h("div", {}, h("button", { type: "button", className: "text", onclick: () => openItem(x.ref) }, x.ref), ` ${words(x.status)}`)))]), "")];
 }
@@ -261,28 +305,121 @@ async function auditPage() {
     table(["When", "Who", "What", "Record", "Detail"], a.entries.map((e) => [when(e.ts), e.actor, words(e.action), e.ref, h("code", { style: "overflow-wrap:anywhere" }, JSON.stringify(e.detail).slice(0, 220))]), "Nothing yet.")];
 }
 
+async function weightPage() {
+  const [w, items] = await Promise.all([api("/weight"), recordsPage("mass")]);
+  return [bar("Weight and balance"), h("p", {}, `Limit ${w.limit_kg} kg. ${w.limit_source}`),
+    table(["Configuration", "Mass (kg)", "Margin (kg)", "Worst case (kg)", "Centre of gravity x, y, z (mm)", "Result"], w.configurations.map((c) => [c.configuration, num(c.mass_kg), num(c.margin_kg), num(c.worst_case_kg), c.cg_mm ? c.cg_mm.join(", ") : "Not known",
+      h("div", {}, status(c.verdict), c.problems.map((p) => h("div", { className: "amber" }, p)))]), ""),
+    h("p", { className: "muted" }, "The worst case adds each item's tolerance. An item without one counts as 10%. In an item, write the configurations it belongs to, separated by commas, or 'all'."),
+    w.unassigned.length > 0 && h("p", { className: "amber" }, `Not in any configuration: ${w.unassigned.join(", ")}.`), w.unknown_configurations.length > 0 && h("p", { className: "amber" }, `Unknown configurations: ${w.unknown_configurations.join(", ")}.`),
+    items.flat()];
+}
+
+async function progressPage() {
+  const p = await api("/progress"), rows = (list, last) => list.map((t) => [refCell(t), t.title, t.owner, t[last]]);
+  return [bar("Weekly progress", action("Make the report now", async () => { await api("/progress", {}); render(); }, { className: "primary" })),
+    p.last && h("p", {}, `Last report ${when(p.last.at)}: `, fileLink(p.last.files[0]), " ", fileLink(p.last.files[1])),
+    h("h2", {}, "Blocked milestones"), table(["ID", "Milestone", "Why"], p.blocked_milestones.map((m) => [refCell(m), m.title, m.why.join(", ")]), "None that the records show. Link tasks, issues and decisions to a milestone to see what blocks it."),
+    h("h2", {}, "Overdue tasks"), table(["ID", "Task", "Owner", "Due"], rows(p.overdue, "due"), "None."), p.no_due_date > 0 && h("p", { className: "amber" }, `${p.no_due_date} open tasks have no due date, so they can never show as overdue.`),
+    h("h2", {}, "Blocked tasks"), table(["ID", "Task", "Owner", "Blocked by"], rows(p.blocked, "by"), "None."),
+    h("h2", {}, "Finished this week"), table(["ID", "Record", "Status"], p.finished.map((t) => [refCell(t), t.title, status(t.status)]), "Nothing yet.")];
+}
+
+async function automationPage() {
+  const [a, runs] = await Promise.all([api("/automation"), api("/runs")]), active = runs.filter((r) => r.connector === "aerora" && r.status === "running");
+  if (active.length || a.autopilot.busy) refreshSoon();
+  const flip = (key, on) => action(on ? "Turn off" : "Turn on", async () => { await api("/automation/switches", { [key]: !on }); render(); });
+  const start = (label, tool, args, props) => action(label, () => callTool("aerora", tool, args, label), props), f = a.firmware, v = a.vision;
+  const purpose = h("select", { "aria-label": "Purpose" }, ["smoke test", "create test set", "train"].map((x) => h("option", { value: x }, words(x))));
+  const n = (label, value, min) => h("input", { type: "number", value, min, step: "any", "aria-label": label }), scenes = n("Scenes", 10, 1), seed = n("Seed", 1, 1), usd = n("Budget in US dollars", 5, 1), hours = n("Longest time in hours", 2, 0.5);
+  return [bar("Automation", action("Refresh", render)), active.map(runPanel),
+    h("section", { className: "panel" }, h("h2", {}, "Check autopilot ", h("span", { className: a.autopilot.on ? "green" : "muted" }, a.autopilot.on ? "On" : "Off")),
+      h("p", {}, "Checks a board or the flight model after its file changes, compares the result and updates the issues. It never closes an issue."), !a.autopilot.kicad && h("p", { className: "amber" }, "KiCad was not found on this computer, so boards are not checked."),
+      a.autopilot.busy && h("p", {}, `${a.autopilot.busy}…`), a.autopilot.error && h("p", { className: "red" }, a.autopilot.error), flip("autopilot", a.autopilot.on),
+      a.autopilot.history.length > 0 && h("details", {}, h("summary", {}, "Recent checks"), table(["When", "What", "Result"], a.autopilot.history.map((x) => [when(x.at), x.what, x.text]), ""))),
+    h("section", { className: "panel" }, h("h2", {}, "Board repairs"), h("p", {}, "Ask Claude: \"Repair the ESC board.\" It works on a copy. A better copy waits for your approval, and the original comes back if the final check is worse."),
+      table(["Repair", "State", "Better", "Worse"], a.repairs.map((r) => [r.id, status(r.status), r.diff?.better.join(", ") || "", h("span", { className: "red" }, r.diff?.worse.join(", ") || "")]), "No repairs yet.")),
+    h("section", { className: "panel" }, h("h2", {}, "Firmware regression"), !f.model && h("p", { className: "amber" }, "Set AERORA_MODEL_PATH to a copy of the flight model, then reopen Aerora."),
+      table(["Scenario", "Last result", "Problem"], f.scenarios.map((s) => { const r = f.last?.results.find((x) => x.name === s.name); return [h("div", {}, s.name, h("div", { className: "muted" }, s.about)), status(s.missing ? "not set up" : r ? (f.current ? r.status : "out of date") : "not run"), s.missing ? words(s.missing) : r?.problems.join(", ") || ""]; }), ""),
+      h("p", { className: "muted" }, "Set the fault inputs and limits in config/firmware_regression.json, as described in docs/AUTOMATION.md. Code can only be generated after every scenario has passed."),
+      h("div", { className: "bar", style: "margin:0" }, start("Run the scenarios", "firmware_regression", {}, { disabled: !f.model }), start("Generate code", "generate_code", {}, { disabled: !(f.current && f.last.passed) }))),
+    h("section", { className: "panel" }, h("h2", {}, "Vision pipeline"), v.gpu_on && h("p", { className: "red" }, `The GPU worker is on for run ${v.gpu_on.run}.`),
+      h("p", {}, v.champion ? `Current model ${v.champion.model}, mIoU ${v.champion.miou}.` : "No model has been kept yet.", v.test_set ? ` Fixed test set ${v.test_set.dataset}.` : " Create the fixed test set before the first training."),
+      v.last && h("p", {}, `Last run ${when(v.last.at)}: ${v.last.purpose}, about $${v.last.estimated_usd}. ${v.last.outcome?.why || ""} `, !v.last.worker_stopped && h("b", { className: "red" }, "The worker was not confirmed as stopped. Check AWS.")),
+      h("div", { className: "fields" }, h("label", {}, "Purpose", purpose), h("label", {}, "Scenes", scenes), h("label", {}, "Seed", seed), h("label", {}, "Budget (US$)", usd), h("label", {}, "Longest time (hours)", hours)),
+      action("Ask to start", () => callTool("aerora", "vision_pipeline", { purpose: purpose.value, scenes: Number(scenes.value), seed: Number(seed.value), budget_usd: Number(usd.value), max_hours: Number(hours.value) }, "Vision pipeline"), { className: "primary" }),
+      h("p", { className: "muted" }, "The budget covers the GPU worker's running time, from its list price. AWS storage and data transfer come on top.")),
+    h("section", { className: "panel" }, h("h2", {}, "Parametric CAD"), h("p", {}, `${Object.keys(a.cad.table).length} parameters are ready to send. `, h("a", { href: "#parameter" }, "Open the parameter table")),
+      a.cad.last && h("p", {}, `Last update of ${a.cad.last.document}: ${a.cad.last.mass_kg.toFixed(3)} kg.`)),
+    h("section", { className: "panel" }, h("h2", {}, "Weekly report ", h("span", { className: a.weekly_on ? "green" : "muted" }, a.weekly_on ? "On" : "Off")), h("p", {}, "Written every seven days while Aerora is open. ", h("a", { href: "#progress" }, "Open weekly progress")), flip("weekly", a.weekly_on))];
+}
+
+/* Builds a form whose fields keep their type, and saves it. */
+function settingsForm(values, labels, save) {
+  const inputs = Object.fromEntries(Object.entries(labels).map(([k]) => [k, typeof values[k] === "boolean" ? h("input", { type: "checkbox", checked: values[k] }) : h("input", { type: typeof values[k] === "number" ? "number" : "text", value: values[k] })]));
+  return [Object.entries(labels).map(([k, label]) => typeof values[k] === "boolean" ? h("label", { className: "check" }, inputs[k], label) : h("label", {}, label, inputs[k])),
+    action("Save", async () => { await save(Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, i.type === "checkbox" ? i.checked : i.type === "number" ? Number(i.value) : i.value.trim()]))); toast("Saved"); render(); }, { className: "primary" })];
+}
+
+async function alertsPage() {
+  const a = await api("/alerts"), save = (v) => api("/alerts", v);
+  return [bar("Alerts", action("Send a test alert", async () => { await api("/alerts/test", {}); toast("The test alert was sent."); }, { disabled: !(a.phone || a.email) })),
+    h("p", {}, "Aerora sends an alert when an approval is waiting, a job fails or a board check gets worse. The message never contains design details."), a.last_error && h("div", { className: "note" }, `The last alert failed. ${a.last_error}`), a.last_sent && h("p", {}, `Last alert sent ${when(a.last_sent)}.`),
+    h("section", { className: "panel" }, h("h2", {}, "Phone"), h("p", {}, "Install the free ntfy app, turn this on, save, then subscribe to the topic shown here. Treat the topic like a password: anyone who knows it can read the alerts."), settingsForm(a, { phone: "Send alerts to my phone", ntfy_topic: "Topic (leave empty for a random one)", ntfy_server: "ntfy server" }, save)),
+    h("section", { className: "panel" }, h("h2", {}, "Email"), h("p", { className: a.password_set ? "" : "amber" }, a.password_set ? "The mail password is set." : "Put the mail password in the AERORA_SMTP_PASSWORD environment variable, then reopen Aerora. It is never stored here."),
+      settingsForm(a, { email: "Send alerts by email", email_to: "Send to", smtp_host: "Mail server", smtp_port: "Port", smtp_user: "User name (also the sender)" }, save))];
+}
+
+async function teamPage() {
+  const t = await api("/team"), user = h("input", { autocomplete: "off" }), pass = h("input", { type: "password", autocomplete: "new-password" }), role = h("select", {}, Object.entries(t.roles).map(([k, v]) => h("option", { value: k }, `${words(k)}: ${v.toLowerCase()}`)));
+  return [bar("Team server"), h("p", {}, "Other people on your network can use this Aerora in their browser. Tools still run on this computer, so it must stay on with Aerora open."),
+    t.error && h("div", { className: "note" }, `The server could not start. ${t.error}`),
+    h("section", { className: "panel" }, h("h2", {}, "Network access"), t.running ? h("div", {}, h("p", {}, "Open one of these addresses on another computer:"), t.running.addresses.map((a) => h("p", {}, h("code", {}, a))),
+      h("p", {}, "The browser warns once, because this certificate is not from a public authority. Before you go on, compare its SHA-256 fingerprint:"), h("pre", {}, t.running.fingerprint), h("p", { className: "muted" }, `Certificate file: ${t.running.certificate}`)) : h("p", {}, "Off."),
+      settingsForm({ ...t.server, names: t.server.names.join(", ") }, { on: "Share on the network", port: "Port", names: "Extra computer names or addresses (optional)" }, async (v) => { await api("/server", { ...v, names: v.names.split(",") }); }), h("p", { className: "muted" }, "Close and reopen Aerora after a change. Do not forward this port on your internet router. Use a VPN for access from outside.")),
+    h("section", { className: "panel" }, h("h2", {}, "People"), table(["Name", "Role", "Claude token", ""], t.people.map((p) => [p.name, words(p.role), p.agent ? "Set" : "None", h("div", { className: "bar", style: "margin:0" },
+      action("New Claude token", async () => { const r = await api(`/team/${p.name}/token`, {}); show(h("h1", {}, `Claude token for ${p.name}`), h("p", {}, "It is shown only once. Set it as AERORA_TOKEN on that person's computer, as described in docs/SETUP.md. Claude can never approve with it."), h("pre", {}, r.token), closeButton()); render(); }),
+      action("Remove", async () => { await api(`/team/${p.name}`, {}, "DELETE"); render(); }))]), "Nobody yet. Add yourself first."),
+      h("h2", {}, "Add a person, or change a role or password"), h("div", { className: "fields" }, h("label", {}, "User name", user), h("label", {}, "Role", role), h("label", {}, "Password (12 or more characters)", pass)),
+      action("Save", async () => { await api("/team", { name: user.value, role: role.value, password: pass.value }); render(); }, { className: "primary" }))];
+}
+
+function signIn() {
+  if ($("sign-in")) return;
+  const form = h("form", { id: "sign-in", className: "panel", onsubmit: async (e) => { e.preventDefault(); const f = new FormData(form); try { await api("/sign-in", { name: f.get("name"), password: f.get("password") }); location.reload(); } catch (err) { toast(err.message); } } },
+    h("h1", {}, "Sign in to Aerora"), h("label", {}, "User name", h("input", { name: "name", autocomplete: "username", required: true })), h("label", {}, "Password", h("input", { name: "password", type: "password", autocomplete: "current-password", required: true })), h("button", { className: "primary" }, "Sign in"));
+  turn++; $("nav").replaceChildren(h("strong", {}, "Aerora")); $("main").replaceChildren(form);
+}
+
 const PAGES = {
   overview: ["Overview", overviewPage], approvals: ["Approvals", approvalsPage],
-  "#Plan": 0, task: ["Tasks"], milestone: ["Milestones"], issue: ["Issues"], decision: ["Decisions"], change: ["Changes"],
+  automation: ["Automation", automationPage],
+  "#Plan": 0, progress: ["Weekly progress", progressPage], task: ["Tasks"], milestone: ["Milestones"], issue: ["Issues"], decision: ["Decisions"], change: ["Changes"],
   "#Engineering": 0, pcb: ["PCB design", pcbPage],
   cad: ["3D modelling", areaPage("3D modelling", "cad", ["cad"], "Ask Claude to model a part, or run a tool here. Changes to the design wait for approval.")],
+  parameter: ["CAD parameters"], mass: ["Weight and balance", weightPage],
   firmware: ["Firmware", areaPage("Firmware", "firmware", ["firmware"], "Work on a copy of the flight model. Changes to safety-critical blocks need a second confirmation.")],
   simulation: ["Simulation and vision", areaPage("Simulation and vision", "simulation", ["simulation"], "Scenes, synthetic data and model training on AWS. Nothing starts without approval. Stop the GPU worker when you finish.")],
   repos: ["Code repositories", gcsPage],
   "#Assurance": 0, requirement: ["Requirements"], test: ["Tests"], risk: ["Failure modes"], part: ["Bill of materials"], document: ["Documents"], dgca: ["DGCA certification", dgcaPage], evidence: ["Evidence"], release: ["Releases"], flight: ["Flight log"],
-  "#System": 0, connectors: ["Tool connections", connectorsPage], audit: ["Audit log", auditPage],
+  "#Production": 0, aircraft: ["Aircraft"], component: ["Serialised components"],
+  "#System": 0, connectors: ["Tool connections", connectorsPage], audit: ["Audit log", auditPage], alerts: ["Alerts", alertsPage], team: ["Team server", teamPage],
 };
 const current = () => PAGES[location.hash.slice(1)] ? location.hash.slice(1) : "overview";
 
 function drawNav() {
-  $("nav").replaceChildren(h("strong", {}, "Aerora"), ...Object.entries(PAGES).map(([id, p]) => id.startsWith("#") ? h("h2", {}, id.slice(1))
-    : h("a", { href: `#${id}`, ...(id === current() ? { "aria-current": "page" } : {}) }, p[0], id === "approvals" && pending > 0 && h("b", { "aria-label": `${pending} waiting` }, String(pending)))));
+  $("nav").replaceChildren(h("strong", {}, "Aerora"), ...Object.entries(PAGES).filter(([id]) => meta?.admin || !["alerts", "team"].includes(id)).map(([id, p]) => id.startsWith("#") ? h("h2", {}, id.slice(1))
+    : h("a", { href: `#${id}`, ...(id === current() ? { "aria-current": "page" } : {}) }, p[0], id === "approvals" && pending > 0 && h("b", { "aria-label": `${pending} waiting` }, String(pending)))),
+    meta?.network && h("button", { type: "button", className: "text", style: "padding:10px", onclick: async () => { await api("/sign-out", {}); location.reload(); } }, "Sign out"));
 }
 async function refreshPending() {
   try { const n = (await api("/runs?status=pending")).length; if (n !== pending) { pending = n; drawNav(); } } catch { /* the page itself reports a lost connection */ }
 }
-let turn = 0;
+let turn = 0, soon;
+/* Shows progress of running work, but never while the person is typing. */
+function refreshSoon() { clearTimeout(soon); const at = turn; soon = setTimeout(() => { if (at !== turn) return; $("main").querySelector(":is(input, select, textarea):focus") || $("dialog").open ? refreshSoon() : render(); }, 4000); }
 async function render() {
+  if (!meta) return;
   const mine = ++turn, id = current(); drawNav();
   try {
     const kids = await (PAGES[id][1] || (() => recordsPage(id)))();
@@ -290,4 +427,4 @@ async function render() {
   } catch (e) { if (mine === turn) $("main").replaceChildren(bar(PAGES[id][0], action("Try again", render)), h("div", { className: "note" }, e.message)); }
 }
 addEventListener("hashchange", () => { $("main").scrollTop = 0; render(); $("main").focus(); });
-api("/meta").then((m) => { meta = m; refreshPending(); setInterval(refreshPending, 5000); return render(); }).catch((e) => $("main").replaceChildren(h("div", { className: "note" }, e.message)));
+api("/meta").then((m) => { meta = m; refreshPending(); setInterval(refreshPending, 5000); return render(); }).catch((e) => $("sign-in") || $("main").replaceChildren(h("div", { className: "note" }, e.message)));

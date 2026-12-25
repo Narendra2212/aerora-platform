@@ -21,6 +21,7 @@ from .store import RuleError, Store, is_human, now
 
 START_TIMEOUT = 60
 MAX_RESULT = 200_000
+LOCAL = "aerora"  # the platform's own workflows, see workflows.py
 
 
 class Connector:
@@ -118,7 +119,9 @@ class Hub:
     def __init__(self, store: Store, connectors: dict):
         self.store = store
         self.connectors = {k: Connector(k, v, self.expand) for k, v in connectors.items()}
-        self._tasks = set()
+        self._tasks = {}
+        self.guards = []  # callables(connector, tool, args) that raise RuleError to refuse a call
+        self.on_event = lambda kind, run: None
         with store.tx():  # a call cut off by a crash may or may not have taken effect
             for r in store.rows("SELECT id FROM runs WHERE status='running'"):
                 self._finish(r["id"], "unknown", "The app closed while this was running. Check the tool before trying again.")
@@ -159,6 +162,8 @@ class Hub:
         except jsonschema.ValidationError as e:
             raise RuleError(f"Wrong input for {tool}: {e.message}") from None
         risk = classify(c.cfg.get("policy", {}), tool, args)
+        for guard in self.guards:
+            guard(cid, tool, args)
         if risk == "deny":
             raise RuleError(f"{tool} is not allowed by the platform's policy")
         with self.store.tx():
@@ -167,9 +172,78 @@ class Hub:
                 (cid, tool, json.dumps(args, sort_keys=True), risk, "running" if risk == "read" else "pending",
                  reason, actor, now())).lastrowid
             self.store.log(actor, "request", f"run-{rid}", {"connector": cid, "tool": tool, "args": args, "risk": risk, "reason": reason})
-        if risk == "read":
+        if risk == "read" and cid == LOCAL:
+            self._spawn(rid)  # a workflow can take minutes, so the caller polls it
+            await asyncio.wait([self._tasks[rid]], timeout=2)
+        elif risk == "read":
             await self._execute(rid)
+        else:
+            self.on_event("approval", self.run(rid))
         return self.run(rid)
+
+    def _spawn(self, rid):
+        task = self._tasks[rid] = asyncio.get_running_loop().create_task(self._execute(rid))
+        task.add_done_callback(lambda t: (self._tasks.pop(rid, None), t.cancelled() or t.exception()))
+
+    def cancel(self, actor, rid) -> dict:
+        if not is_human(actor):
+            raise RuleError("Only a person can stop a run")
+        if rid not in self._tasks or self.run(rid)["connector"] != LOCAL:
+            raise RuleError("Only a running workflow can be stopped")
+        with self.store.tx():
+            self.store.log(actor, "stop", f"run-{rid}")
+        self._tasks[rid].cancel()
+        return self.run(rid)
+
+    async def peek(self, cid, tool, args=None) -> dict | str:
+        """A read that is not recorded, for workflows that poll."""
+        c = self._connector(cid)
+        if classify(c.cfg.get("policy", {}), tool, args or {}) != "read":
+            raise RuleError(f"{tool} is not a read")
+        return self._value(await c.call(tool, args or {}))
+
+    async def child(self, parent, cid, tool, args=None):
+        """One step of an approved workflow. It is recorded, and any result but success raises."""
+        c, args, run = self._connector(cid), args or {}, self.run(parent)
+        risk = classify(c.cfg.get("policy", {}), tool, args)
+        if risk == "deny":
+            raise RuleError(f"{tool} is not allowed by the platform's policy")
+        await c.start()
+        if tool not in c.tools:
+            raise RuleError(f"{c.cfg['label']} has no tool '{tool}'")
+        with self.store.tx():
+            rid = self.store.db.execute(
+                "INSERT INTO runs(connector,tool,args,risk,status,reason,requested_by,decided_by,created_at) VALUES(?,?,?,?,'running',?,?,?,?)",
+                (cid, tool, json.dumps(args, sort_keys=True), risk, f"Step of run {parent}", f"workflow:run-{parent}",
+                 run["decided_by"] or run["requested_by"], now())).lastrowid
+            self.store.log(f"workflow:run-{parent}", "request", f"run-{rid}", {"connector": cid, "tool": tool, "args": args, "risk": risk})
+        await self._execute(rid)
+        done = self.run(rid)
+        if done["status"] != "done":
+            raise RuleError(f"{tool} ended as {done['status']}: {(done['result'] or '')[-600:]}")
+        try:
+            return json.loads(done["result"])
+        except ValueError:
+            return done["result"]
+
+    def progress(self, rid, text):
+        with self.store.tx():
+            old = self.run(rid)["result"] or ""
+            self.store.db.execute("UPDATE runs SET result=? WHERE id=?", ((old + f"{now()[11:19]} {text}\n")[-MAX_RESULT:], rid))
+
+    @staticmethod
+    def _text(result):
+        parts = [getattr(p, "text", None) or f"[{p.type} content]" for p in result.content]
+        return "\n".join(parts) or json.dumps(result.structured_content or {})
+
+    def _value(self, result):
+        text = self._text(result)
+        if result.is_error:
+            raise RuleError(text[-600:])
+        try:
+            return json.loads(text)
+        except ValueError:
+            return text
 
     def decide(self, actor, rid, approve: bool, confirm="") -> dict:
         """Approve or reject the stored call. It then runs exactly as stored, at most once."""
@@ -185,15 +259,17 @@ class Hub:
                                   ("running" if approve else "rejected", actor, None if approve else now(), rid))
             self.store.log(actor, "approve" if approve else "reject", f"run-{rid}")
         if approve:
-            task = asyncio.get_running_loop().create_task(self._execute(rid))
-            self._tasks.add(task)
-            task.add_done_callback(self._tasks.discard)
+            self._spawn(rid)
         return self.run(rid)
 
     async def _execute(self, rid):
         run = self.run(rid)
         c = self.connectors[run["connector"]]
+        if run["connector"] == LOCAL:
+            return await self._workflow(c, run)
         try:
+            for guard in self.guards if not run["requested_by"].startswith("workflow:") else ():
+                guard(run["connector"], run["tool"], run["args"])
             if c.state != "on":  # nothing has been sent yet, so this is a clean failure
                 await c.start()
         except Exception as e:
@@ -201,9 +277,7 @@ class Hub:
             return
         try:
             result = await c.call(run["tool"], run["args"])
-            parts = [getattr(p, "text", None) or f"[{p.type} content]" for p in result.content]
-            text = "\n".join(parts) or json.dumps(result.structured_content or {})
-            self._finish(rid, "failed" if result.is_error else "done", text)
+            self._finish(rid, "failed" if result.is_error else "done", self._text(result))
         except MCPError as e:
             if e.error.code in (CONNECTION_CLOSED, REQUEST_TIMEOUT):
                 self._lost(rid, run, e)
@@ -213,6 +287,18 @@ class Hub:
             self._lost(rid, run, e)
             if not isinstance(e, Exception):
                 raise
+
+    async def _workflow(self, c, run):
+        rid = run["id"]
+        steps = lambda: (self.run(rid)["result"] or "")  # noqa: E731
+        try:
+            result = await c.call(run["tool"], run["args"], rid)
+            self._finish(rid, "done", steps() + (result if isinstance(result, str) else json.dumps(result, indent=1, ensure_ascii=False)))
+        except asyncio.CancelledError:
+            self._finish(rid, "failed", steps() + "Stopped before it finished.")
+            raise
+        except Exception as e:
+            self._finish(rid, "failed", steps() + (str(e) or type(e).__name__))
 
     def _lost(self, rid, run, e):
         # The tool may have acted even though no answer arrived, so never call this a failure or retry it.
@@ -225,6 +311,8 @@ class Hub:
         with self.store.tx():
             self.store.db.execute("UPDATE runs SET status=?, result=?, finished_at=? WHERE id=?", (status, result, now(), rid))
             self.store.log("system", "finish", f"run-{rid}", {"status": status})
+        if status in ("failed", "unknown"):
+            self.on_event(status, self.run(rid))
 
     def _run_out(self, r):
         return {**r, "args": json.loads(r["args"])}
@@ -240,12 +328,18 @@ class Hub:
         return [self._run_out(r) for r in self.store.rows(f"SELECT * FROM runs {where} ORDER BY id DESC LIMIT ?", *p, limit)]
 
     async def close(self):
+        workflows = [t for r, t in self._tasks.items() if self.run(r)["connector"] == LOCAL]
+        for t in workflows:
+            t.cancel()  # each one cleans up, for example by stopping the GPU worker
+        await asyncio.gather(*workflows, return_exceptions=True)
         await asyncio.gather(*(c.stop() for c in self.connectors.values()), return_exceptions=True)
 
 
 def load_connectors(workspace: Path, data_dir: Path) -> dict:
     """The shared file, with this computer's own paths and switches laid over it."""
     base = json.loads((workspace / "config" / "connectors.json").read_text(encoding="utf-8"))
+    if LOCAL in base:
+        raise RuleError(f"'{LOCAL}' is reserved for the platform's own workflows")
     local = data_dir / "connectors.local.json"
     if local.exists():
         for cid, extra in json.loads(local.read_text(encoding="utf-8")).items():

@@ -47,7 +47,7 @@
     "cwd": "${workspace}/engines/matlab",
     "timeout": 1800,
     "policy": {
-      "read": ["find_*", "get_*", "create_model_snapshot", "verify_codegen_artifacts"],
+      "read": ["find_*", "get_*", "create_model_snapshot", "verify_codegen_artifacts", "sync_model", "run_scenario"],
       "critical": [{"tool": "*", "args": {"critical_ack": true}}, "delete_*"]
     },
     "actions": [

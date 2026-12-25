@@ -57,6 +57,28 @@ python -m venv engines/fusion-local/.venv
 engines\fusion-local\.venv\Scripts\pip install "mcp<2" -e engines/fusion-local
 ```
 
+## 5. Alerts
+
+Open **Alerts** in the app. For your phone, install the ntfy app, turn phone alerts on, save, and subscribe to the topic that the page shows. For email, set `AERORA_SMTP_PASSWORD` to the password of the mail account (for Gmail, an app password), reopen Aerora and fill in the page.
+
+Alerts pass through ntfy.sh or your mail provider. They only say that something is waiting or has failed.
+
+## 6. Team server
+
+1. Open **Team server**, add yourself as admin, then add the others.
+2. Turn on network access, save, and reopen Aerora. Windows asks once whether to allow it on private networks.
+3. On the other computer, open the address that the page shows. The browser warns about the certificate. Compare its SHA-256 fingerprint with the one on the page before you continue.
+
+To let Claude on another computer work with this server, make a token on the page, copy the certificate file to that computer, and set:
+
+| Variable | Value |
+|---|---|
+| `AERORA_URL` | The server's address, such as `https://plant-pc:8443` |
+| `AERORA_TOKEN` | The token |
+| `AERORA_CA` | The path of the copied `aerora-cert.pem` |
+
+The certificate lasts 13 months. Aerora makes a new one when it runs out or when the computer's address changes, so give the server a fixed address. Do not open the port to the internet.
+
 ## Costs on AWS
 
 Starting the GPU worker costs money until it stops. Turn on idle auto-stop from the Simulation page before the first long job, and check the cost report there.

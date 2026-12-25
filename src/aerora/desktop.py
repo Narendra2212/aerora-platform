@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
+import contextlib
 import json
 import os
 import secrets
@@ -17,7 +19,9 @@ from .api import create_app
 from .hub import Hub, load_connectors
 from .paths import data_dir, find_workspace
 from .seed import seed_if_empty
+from .services import Services
 from .store import Store
+from .team import addresses, certificate
 
 
 def _lock(folder: Path):
@@ -36,7 +40,45 @@ def _lock(folder: Path):
     return f
 
 
-def _write_private(path: Path, text: str):
+class _Quiet(uvicorn.Server):
+    """The team server leaves Ctrl+C to the window's server, which stops both."""
+
+    @contextlib.contextmanager
+    def capture_signals(self):
+        yield
+
+
+def _team_server(store, services, data):
+    """The same app for other computers, if a person turned it on. A problem here never stops the window."""
+    want = store.setting("server") or {}
+    store.save_setting("server.error", None)
+    if not want.get("on"):
+        return None, None
+    try:
+        names = sorted({*addresses(), *want["names"]})
+        cert, key, mark = certificate(data / "tls", names)
+        sock = socket.socket()
+        sock.bind(("0.0.0.0", want["port"]))
+        app = create_app(store, services.hub, "", "", want["port"], services, names)
+        server = _Quiet(uvicorn.Config(app, log_config=None, access_log=False, lifespan="off", ssl_certfile=cert, ssl_keyfile=key, server_header=False))
+    except Exception as e:  # noqa: BLE001 - shown on the Team page
+        store.save_setting("server.error", str(e) or type(e).__name__)
+        return None, None
+    services.network = {"addresses": [f"https://{n}:{want['port']}" for n in names], "fingerprint": mark, "certificate": str(cert)}
+    return server, sock
+
+
+async def _serve(main, sock, team, team_sock):
+    side = asyncio.create_task(team.serve(sockets=[team_sock])) if team else None
+    try:
+        await main.serve(sockets=[sock])
+    finally:
+        if side:
+            team.should_exit = True
+            await asyncio.wait([side], timeout=10)
+
+
+def write_private(path: Path, text: str):
     path.unlink(missing_ok=True)
     with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as f:
         f.write(text)
@@ -81,25 +123,31 @@ def main():
     sock = socket.socket()
     sock.bind(("127.0.0.1", args.port))
     port, ui, agent_token = sock.getsockname()[1], secrets.token_urlsafe(32), secrets.token_urlsafe(32)
-    _write_private(data / "agent.json", json.dumps({"port": port, "token": agent_token}))
-    app = create_app(store, Hub(store, load_connectors(workspace, data)), ui, agent_token, port)
+    write_private(data / "agent.json", json.dumps({"port": port, "token": agent_token}))
+    hub = Hub(store, load_connectors(workspace, data))
+    services = Services(store, hub)
+    app = create_app(store, hub, ui, agent_token, port, services)
     # log_config=None: the packaged window app has no console for uvicorn to write to
     server = uvicorn.Server(uvicorn.Config(app, log_config=None, access_log=False))
+    team, team_sock = _team_server(store, services, data)
+    run = lambda: asyncio.run(_serve(server, sock, team, team_sock))  # noqa: E731
     url = f"http://127.0.0.1:{port}/?t={ui}"
     try:
         if args.browser:
             print(f"Aerora is running. Open this private link:\n{url}", flush=True)
-            server.run(sockets=[sock])
+            run()
             return
         import webview
-        thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
+        thread = threading.Thread(target=run, daemon=True)
         thread.start()
         while not server.started and thread.is_alive():
             time.sleep(0.05)
+        webview.settings["ALLOW_DOWNLOADS"] = True
         webview.create_window("Aerora", url, width=1360, height=860, min_size=(960, 600))
         webview.start()
         server.should_exit = True
-        thread.join(15)
+        # A running vision job stops the GPU worker first, which can take a few minutes.
+        thread.join(300 if store.setting("vision.gpu_on") else 20)
     finally:
         (data / "agent.json").unlink(missing_ok=True)
 

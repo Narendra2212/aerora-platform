@@ -1,0 +1,26 @@
+{
+ "note": "Starting values, not validated for your aircraft. Set them from your battery, airframe and flight test limits.",
+ "battery_min_pct": 20,
+ "battery_sag_v": 3.0,
+ "min_satellites": 8,
+ "altitude_step_m": 5,
+ "attitude_error_deg": 15,
+ "vibration_max": 60,
+ "motor_max_pct": 95,
+ "gap_s": 2,
+ "hold_s": 1,
+ "csv_columns": {
+  "time_s": ["time_s", "time", "timestamp_s", "t"],
+  "battery_v": ["battery_v", "voltage", "battery voltage"],
+  "battery_pct": ["battery_pct", "battery", "battery remaining"],
+  "gps_fix": ["gps_fix", "fix_type"],
+  "satellites": ["satellites", "gps_satellites", "sats"],
+  "altitude_m": ["altitude_m", "altitude", "alt_m", "relative_alt_m"],
+  "roll_deg": ["roll_deg", "roll"],
+  "pitch_deg": ["pitch_deg", "pitch"],
+  "roll_target_deg": ["roll_target_deg", "roll_sp", "roll_setpoint"],
+  "pitch_target_deg": ["pitch_target_deg", "pitch_sp", "pitch_setpoint"],
+  "vibration": ["vibration", "vibe"],
+  "motor_max_pct": ["motor_max_pct"]
+ }
+}

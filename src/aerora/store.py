@@ -21,6 +21,8 @@ CREATE TABLE IF NOT EXISTS links(src TEXT NOT NULL REFERENCES items(ref), dst TE
 CREATE TABLE IF NOT EXISTS runs(id INTEGER PRIMARY KEY, connector TEXT NOT NULL, tool TEXT NOT NULL, args TEXT NOT NULL,
   risk TEXT NOT NULL, status TEXT NOT NULL, reason TEXT NOT NULL DEFAULT '', requested_by TEXT NOT NULL,
   decided_by TEXT, result TEXT, created_at TEXT NOT NULL, finished_at TEXT);
+CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS users(name TEXT PRIMARY KEY, role TEXT NOT NULL, password TEXT NOT NULL, agent TEXT, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY, ts TEXT NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL,
   ref TEXT NOT NULL, detail TEXT NOT NULL, prev TEXT NOT NULL, hash TEXT NOT NULL);
 """
@@ -40,6 +42,7 @@ def sha256(path: Path) -> str:
 
 
 def is_human(actor: str) -> bool:
+    """True for a person who may approve. Engineers on a shared server are "member:" instead."""
     return actor.startswith("human:")
 
 
@@ -71,6 +74,14 @@ class Store:
     def rows(self, sql, *params) -> list[dict]:
         with self.lock:
             return [dict(r) for r in self.db.execute(sql, params)]
+
+    def setting(self, key, default=None):
+        found = self.rows("SELECT value FROM settings WHERE key=?", key)
+        return json.loads(found[0]["value"]) if found else default
+
+    def save_setting(self, key, value):
+        with self.tx():
+            self.db.execute("INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, json.dumps(value)))
 
     # ---- audit -------------------------------------------------------------
     @staticmethod
@@ -156,13 +167,15 @@ class Store:
             if isinstance(spec, list):
                 if val not in spec:
                     raise RuleError(f"{key} must be one of: {', '.join(spec)}")
-            elif spec in ("number", "score"):
+            elif spec in ("number", "score", "signed"):
                 try:
-                    val = float(val) if spec == "number" else int(val)
+                    val = int(val) if spec == "score" else float(val)
                 except (TypeError, ValueError):
                     raise RuleError(f"{key} must be a number") from None
                 if spec == "score" and not 1 <= val <= 10:
                     raise RuleError(f"{key} must be from 1 to 10")
+                if spec == "signed" and not -1e9 < val < 1e9:
+                    raise RuleError(f"{key} is out of range")
                 if spec == "number" and not 0 <= val < 1e15:
                     raise RuleError(f"{key} must be zero or more")
             elif spec == "date":
@@ -188,6 +201,7 @@ class Store:
             raise RuleError("A title is needed")
         spec, ts = KINDS[kind], now()
         with self.tx():
+            self._unique_serial(kind, data)
             n = self.rows("SELECT coalesce(max(cast(substr(ref,?) AS INTEGER)),0)+1 AS n FROM items WHERE kind=?",
                           len(spec["prefix"]) + 2, kind)[0]["n"]
             ref = f"{spec['prefix']}-{n:03d}"
@@ -198,6 +212,14 @@ class Store:
             for other in links:
                 self.link(actor, ref, other)
         return self.get(ref)
+
+    def _unique_serial(self, kind, data, ref=None):
+        serial = data.get("serial_number")
+        if kind in ("aircraft", "component") and serial:
+            for other in self.items(kind):
+                if other["ref"] != ref and other["data"].get("serial_number", "").lower() == serial.lower() \
+                        and other["data"].get("part") == data.get("part"):
+                    raise RuleError(f"Serial number {serial} is already used by {other['ref']}")
 
     def update(self, actor, ref, title=None, body=None, data=None, rev=None) -> dict:
         with self.tx():
@@ -212,6 +234,7 @@ class Store:
             if not new["title"]:
                 raise RuleError("A title is needed")
             before = {k: item[k] for k in new}
+            self._unique_serial(item["kind"], merged, ref)
             if new != before:
                 self.db.execute("UPDATE items SET title=?, body=?, data=?, rev=rev+1, updated_at=? WHERE ref=?",
                                 (new["title"], new["body"], json.dumps(merged), now(), ref))
@@ -227,7 +250,7 @@ class Store:
             if status == item["status"]:
                 return item
             if not is_human(actor) and (status in spec["human"] or item["status"] in spec["human"]):
-                raise RuleError(f"Only a person can move {ref} from {item['status']} to {status}")
+                raise RuleError(f"Only a person who can approve may move {ref} from {item['status']} to {status}")
             self._gate(item, status)
             self._write_status(actor, item, status, note)
             if item["kind"] == "test" and item["status"] == "passed":
@@ -267,6 +290,38 @@ class Store:
             raise RuleError("A change must be approved before it is implemented")
         if kind == "risk" and status in ("mitigated", "accepted") and not item["data"].get("mitigation"):
             raise RuleError("Record the mitigation first")
+        if kind == "mass" and status == "weighed":
+            if not item["data"].get("mass_kg"):
+                raise RuleError("Enter the weighed mass first")
+            if not linked("evidence"):
+                raise RuleError(f"{item['ref']} needs linked evidence, such as the scale record, before it can be weighed")
+            for e in linked("evidence"):
+                self.check_evidence(e)
+        if kind == "component" and status == "installed":
+            if item["status"] != "accepted":
+                raise RuleError(f"{item['ref']} must be accepted before it is installed")
+            if len(linked("aircraft")) != 1:
+                raise RuleError(f"Link {item['ref']} to exactly one aircraft first")
+        if kind == "aircraft" and status in ("inspected", "released"):
+            parts, tests = linked("component"), linked("test")
+            problems = [f"{c['ref']} is {c['status']}" for c in parts if c["status"] != "installed"]
+            problems += [f"{t['ref']} is {t['status']}" for t in tests if t["status"] != "passed"]
+            problems += [f"{i['ref']} is an open {i['data']['severity']} issue" for i in linked("issue")
+                         if i["status"] != "closed" and i["data"].get("severity") in ("high", "critical")]
+            problems += [f"{k.replace('_', ' ')} is not set" for k in ("serial_number", "configuration", "firmware_version") if not item["data"].get(k)]
+            if not parts:
+                problems.append("no serialised components are linked")
+            if status == "released":
+                if item["status"] != "inspected":
+                    problems.append("it has not been inspected")
+                if not tests:
+                    problems.append("no acceptance tests are linked")
+                if not item["data"].get("weighed_mass_kg"):
+                    problems.append("the weighed mass is not set")
+            if problems:
+                raise RuleError(f"{item['ref']} cannot be {status}: " + "; ".join(problems))
+        if kind == "aircraft" and status == "in_service" and item["status"] != "released":
+            raise RuleError(f"{item['ref']} must be released first")
         if kind == "release" and status == "released":
             reqs = linked("requirement")
             problems = [f"{r['ref']} is {r['status']}" for r in reqs if r["status"] != "verified"]

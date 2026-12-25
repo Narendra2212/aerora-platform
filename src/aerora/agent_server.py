@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import ssl
 from pathlib import Path
 
 import httpx
@@ -25,6 +26,8 @@ server = MCPServer("aerora", instructions=(
 
 
 def _call(method, path, body=None, params=None):
+    if url := os.environ.get("AERORA_URL"):
+        return _team(url, method, path, body, params)
     info_file: Path = data_dir() / "agent.json"
     if not info_file.exists():
         raise ToolError("The Aerora app is not running. Ask the user to open it.")
@@ -34,10 +37,30 @@ def _call(method, path, body=None, params=None):
                             headers={"Authorization": f"Bearer {info['token']}", "X-Agent": os.environ.get("AERORA_AGENT_NAME", "claude")})
     except httpx.ConnectError:
         raise ToolError("The Aerora app is not running. Ask the user to open it.") from None
-    data = res.json()
+    return _answer(res)
+
+
+def _answer(res):
+    try:
+        data = res.json()
+    except ValueError:
+        raise ToolError(f"The server answered with HTTP {res.status_code}") from None
     if res.is_error:
         raise ToolError(data.get("error", f"HTTP {res.status_code}"))
     return json.dumps(data, ensure_ascii=False)
+
+
+def _team(url, method, path, body, params):
+    """A shared Aerora server on the network. AERORA_CA is its certificate file."""
+    if not url.startswith("https://"):
+        raise ToolError("AERORA_URL must start with https://")
+    try:
+        res = httpx.request(method, f"{url.rstrip('/')}/api{path}", json=body, params=params, timeout=1900, trust_env=False,
+                            verify=ssl.create_default_context(cafile=os.environ.get("AERORA_CA") or None),
+                            headers={"Authorization": f"Bearer {os.environ.get('AERORA_TOKEN', '')}", "X-Agent": os.environ.get("AERORA_AGENT_NAME", "claude")})
+    except (httpx.TransportError, OSError) as e:
+        raise ToolError(f"The Aerora server could not be reached: {e}") from None
+    return _answer(res)
 
 
 @server.tool()
@@ -126,7 +149,7 @@ def list_boards() -> str:
 
 @server.tool()
 def check_board(path: str) -> str:
-    """Run KiCad's design, connectivity and schematic checks on a board and record the result as evidence."""
+    """Run KiCad's design, connectivity and schematic checks, compare with the last result, record it as evidence and update the issues."""
     return _call("POST", "/boards/check", {"path": path})
 
 
@@ -146,6 +169,66 @@ def build_dgca_pack() -> str:
 def repo_status() -> str:
     """Branch, last commit, open pull requests and CI state of the linked repositories."""
     return _call("GET", "/repos")
+
+
+@server.tool()
+def automation_status() -> str:
+    """Autopilot, repairs, firmware regression, vision pipeline and CAD parameters. Start one with call_connector on the connector 'aerora'."""
+    return _call("GET", "/automation")
+
+
+@server.tool()
+def weight_and_balance() -> str:
+    """Mass, margin to the limit, worst case and centre of gravity for each configuration, with every gap."""
+    return _call("GET", "/weight")
+
+
+@server.tool()
+def bom_totals() -> str:
+    """Cost, mass, stock shortages and missing data for each assembly in the bill of materials."""
+    return _call("GET", "/bom")
+
+
+@server.tool()
+def import_kicad_bom(design: str) -> str:
+    """Read the parts of a KiCad schematic into the bill of materials. Approved parts are compared, never changed."""
+    return _call("POST", "/bom/kicad", {"design": design})
+
+
+@server.tool()
+def import_part_prices(path: str) -> str:
+    """Read price, stock, supplier and unit mass from a CSV file in the workspace, matched by part number."""
+    return _call("POST", "/bom/prices", {"path": path})
+
+
+@server.tool()
+def import_flight_log(path: str, tests: list[str] | None = None, flight: str = "") -> str:
+    """Analyse a .csv, .tlog or .ulg flight log in the workspace. Records the flight, evidence and issues, and links the given tests."""
+    return _call("POST", "/flights/import", {"path": path, "tests": tests or [], "flight": flight})
+
+
+@server.tool()
+def draft_dgca_documents() -> str:
+    """Write Word and PDF drafts of all 14 DGCA groups from the records, with each gap marked. To fill a section, put '## Section name' and its text in the group's document record."""
+    return _call("POST", "/dgca/documents", {})
+
+
+@server.tool()
+def progress() -> str:
+    """Overdue tasks, blocked milestones with the reason, and what finished this week."""
+    return _call("GET", "/progress")
+
+
+@server.tool()
+def weekly_report() -> str:
+    """Write the weekly progress report as Word and PDF."""
+    return _call("POST", "/progress", {})
+
+
+@server.tool()
+def aircraft_build_record(aircraft: str) -> str:
+    """Write the build record of one aircraft, e.g. AC-001, as Word and PDF, and list what is missing."""
+    return _call("POST", f"/aircraft/{aircraft}/record", {})
 
 
 def main():

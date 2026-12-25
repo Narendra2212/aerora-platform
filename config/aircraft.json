@@ -1,0 +1,67 @@
+{
+ "mass_limit_kg": 25,
+ "mass_limit_source": "Upper limit of the Small category, as recorded in the certification README. Decision DEC-001 (24 kg or 25 kg aircraft) is still open.",
+ "configurations": [
+  "Empty",
+  "Battery with full tank",
+  "Tether with onboard tank",
+  "Tether with ground-fed paint"
+ ],
+ "cg_limits_mm": {
+  "x": null,
+  "y": null,
+  "z": null
+ },
+ "specification": [
+  {
+   "item": "Layout",
+   "value": "Hexacopter, 6 rotors",
+   "source": "Certification repository README (Paint-X1)"
+  },
+  {
+   "item": "Maximum take-off mass",
+   "value": "25 kg",
+   "source": "Certification repository README (Paint-X1)"
+  },
+  {
+   "item": "Maximum take-off mass",
+   "value": "24 kg",
+   "source": "engines/simulation/configs/project.yaml (AD-P24)"
+  },
+  {
+   "item": "Empty mass",
+   "value": "about 17 kg",
+   "source": "Certification repository README (Paint-X1)"
+  },
+  {
+   "item": "Payload",
+   "value": "8 kg",
+   "source": "Certification repository README (Paint-X1)"
+  },
+  {
+   "item": "Propeller tip to propeller tip",
+   "value": "1.6 m",
+   "source": "Certification repository README (Paint-X1)"
+  },
+  {
+   "item": "Centre to propeller",
+   "value": "0.8 m",
+   "source": "Certification repository README (Paint-X1)"
+  },
+  {
+   "item": "Paint tank",
+   "value": "5.75 L",
+   "source": "Certification repository README (Paint-X1)"
+  },
+  {
+   "item": "Paint tank",
+   "value": "6.0 L",
+   "source": "engines/simulation/configs/project.yaml (AD-P24)"
+  },
+  {
+   "item": "Static thrust target",
+   "value": "60 kgf",
+   "source": "engines/simulation/configs/project.yaml (AD-P24)"
+  }
+ ]
+}

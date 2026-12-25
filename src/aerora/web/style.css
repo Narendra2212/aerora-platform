@@ -47,3 +47,6 @@ dialog::backdrop { background: #0007; }
 #toast { position: fixed; bottom: 18px; right: 18px; max-width: 460px; background: var(--text); color: var(--bg); border-radius: 6px; padding: 10px 15px; opacity: 0; pointer-events: none; }
 #toast.on { opacity: 1; }
 @media (max-width: 700px) { body { grid-template-columns: 1fr; grid-template-rows: auto 1fr; } nav { display: flex; overflow-x: auto; padding: 8px; border: 0; border-bottom: 1px solid var(--line); } nav h2, nav strong { display: none; } nav a { white-space: nowrap; gap: 6px; } main { padding: 16px; } }
+label.check { display: flex; gap: 8px; align-items: center; } label.check > input { width: auto; margin: 0; }
+#sign-in { max-width: 380px; margin: 12vh auto; }
+code { font-family: Consolas, monospace; }
