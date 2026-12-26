@@ -9,5 +9,39 @@
    "checks": [{"message": "SYS_STATUS", "field": "voltage_battery", "min": null, "max": null}]},
   {"name": "Processor load", "about": "There is spare processor time. The unit is 0.1%.", "duration_s": 20,
    "checks": [{"message": "SYS_STATUS", "field": "load", "max": 800}]}
+ ],
+ "take_off": [],
+ "vehicle": {
+  "about": "The simulated aircraft. Mass is AD-P24 (DEC-001 is open) and thrust is the 60 kgf target over six motors. Take the inertia from Fusion. Motor time, drag and noise are starting values. The motors are in the order of the first six outputs in HIL_ACTUATOR_CONTROLS.",
+  "mass_kg": 24, "inertia_kg_m2": [null, null, null], "max_thrust_n_per_motor": 98.07, "thrust_exponent": 2, "yaw_torque_per_thrust_m": null, "motor_time_constant_s": 0.05, "drag_n_per_m_s": 3,
+  "motors_confirmed": false,
+  "motors": [
+   {"forward_m": 0, "right_m": 0.8, "spin": "cw"}, {"forward_m": 0, "right_m": -0.8, "spin": "ccw"}, {"forward_m": 0.693, "right_m": -0.4, "spin": "cw"},
+   {"forward_m": -0.693, "right_m": 0.4, "spin": "ccw"}, {"forward_m": 0.693, "right_m": 0.4, "spin": "ccw"}, {"forward_m": -0.693, "right_m": -0.4, "spin": "cw"}],
+  "home": [28.6, 77.2, 216], "sensor_hz": 200,
+  "noise": {"accel": 0.05, "gyro": 0.002, "mag": 0.002, "baro": 0.1, "gps": 0.3}
+ },
+ "simulated": [
+  {"name": "Simulated hover", "about": "Take-off and hover without a fault.", "duration_s": 40,
+   "faults": [],
+   "checks": [{"message": "SIM", "field": "altitude_m", "label": "Height (m)", "after_s": 15, "min": null, "max": null}, {"message": "SIM", "field": "tilt_deg", "label": "Tilt (degrees)", "max": null}, {"message": "SIM_ATTITUDE_ERROR", "field": "degrees", "label": "Attitude estimate error", "after_s": 5, "max": null}]},
+  {"name": "Simulated: barometer reads zero", "about": "The barometer returns zero during hover. The aircraft must reject it and hold height.", "duration_s": 40,
+   "faults": [{"part": "baro", "effect": "zero", "at_s": 20}],
+   "checks": [{"message": "SIM", "field": "altitude_m", "label": "Height (m)", "after_s": 15, "min": null, "max": null}, {"message": "SIM", "field": "tilt_deg", "label": "Tilt (degrees)", "max": null}]},
+  {"name": "Simulated: barometer frozen", "about": "The barometer repeats its last value.", "duration_s": 40,
+   "faults": [{"part": "baro", "effect": "freeze", "at_s": 20}],
+   "checks": [{"message": "SIM", "field": "altitude_m", "label": "Height (m)", "after_s": 15, "min": null, "max": null}, {"message": "SIM", "field": "tilt_deg", "label": "Tilt (degrees)", "max": null}]},
+  {"name": "Simulated: GPS loss", "about": "GPS is lost for 10 s during hover.", "duration_s": 40,
+   "faults": [{"part": "gps", "effect": "lost", "at_s": 20, "until_s": 30}],
+   "checks": [{"message": "SIM", "field": "altitude_m", "label": "Height (m)", "after_s": 15, "min": null, "max": null}, {"message": "SIM", "field": "tilt_deg", "label": "Tilt (degrees)", "max": null}, {"message": "SIM", "field": "distance_m", "label": "Drift (m)", "max": null}]},
+  {"name": "Simulated: one motor stops", "about": "Motor 1 stops during hover. The aircraft must stay controlled.", "duration_s": 40,
+   "faults": [{"part": "motor", "number": 1, "at_s": 20}],
+   "checks": [{"message": "SIM", "field": "altitude_m", "label": "Height (m)", "after_s": 15, "min": null, "max": null}, {"message": "SIM", "field": "tilt_deg", "label": "Tilt (degrees)", "max": null}]},
+  {"name": "Simulated: radio link loss", "about": "The ground station falls silent. The aircraft must do its failsafe.", "duration_s": 60,
+   "faults": [{"part": "link", "at_s": 20}],
+   "checks": [{"message": "SIM", "field": "altitude_m", "label": "Height (m)", "after_s": 15, "min": null, "max": null}, {"message": "SIM", "field": "tilt_deg", "label": "Tilt (degrees)", "max": null}]},
+  {"name": "Simulated: gust", "about": "A 6 m/s wind from the south for 10 s.", "duration_s": 40,
+   "faults": [{"part": "wind", "north_east_m_s": [6, 0], "at_s": 20, "until_s": 30}],
+   "checks": [{"message": "SIM", "field": "altitude_m", "label": "Height (m)", "after_s": 15, "min": null, "max": null}, {"message": "SIM", "field": "tilt_deg", "label": "Tilt (degrees)", "max": null}, {"message": "SIM", "field": "distance_m", "label": "Drift (m)", "max": null}]}
  ]
 }

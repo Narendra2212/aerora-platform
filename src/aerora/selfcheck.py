@@ -12,6 +12,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from . import hilsim
 from .agents import Agents
 from .hub import Hub
 from .store import RuleError, Store
@@ -79,4 +80,5 @@ def run(workspace: Path) -> str:
         server.server_close()
     if job["status"] != "done" or made != [("Self-check", "open")]:
         raise RuleError(f"The test agent did not finish: {job['status']}. {job['note']}")
+    hilsim.Aircraft({"motors": [], "home": [0, 0, 0]}).sensor_message()  # the packaged app must carry its magnetic field table
     return "The AI agents can run in this copy of Aerora"

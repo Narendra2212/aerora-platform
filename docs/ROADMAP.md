@@ -19,7 +19,7 @@
 | AI agents | Six agents with approvals and a spending limit | A Claude sign-in and your limits |
 | System design | Thrust, power, battery, flight time, rails, wires and pins | Your design values and a motor test |
 | Analysis | Quick sums for strength, vibration, heat and wind. Connections for Ansys and OpenFOAM. | A licence for Ansys, OpenFOAM in WSL, and real material data |
-| Test bench | Motor, battery and ESC data, approved flashing, hardware-in-the-loop tests | Limits, a probe, and a first run on a real board |
+| Test bench | Motor, battery and ESC data, approved flashing, hardware-in-the-loop tests, simulated flights with sensor and motor faults | Limits, a probe, a simulation mode in your firmware, and a first run on a real board |
 | Purchasing | Live prices, orders, goods in, stock | DigiKey and Mouser keys, exchange rates. LCSC has no connection. |
 | Production and fleet | Work instructions, signed steps, inspections, defects, maintenance, batteries | Your instructions, instruments and intervals |
 | Software security | Component lists, licences, vulnerability check, signed releases | A licence review by a person |

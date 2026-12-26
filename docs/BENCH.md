@@ -59,4 +59,38 @@ Scenarios are in `config/hil.json`. Each one sends inputs, listens to MAVLink me
 - An armed controller is refused. Parameters cannot be changed from a scenario.
 - The connection is a serial port such as `COM5`, or an address such as `udpin:0.0.0.0:14550`. Close the ground station first, because only one program can use the port.
 
-This tests the real board and firmware with messages. It does not feed simulated sensor signals into the board's sensor pins.
+## Simulated flights
+
+Here the real board flies a simulated aircraft. Aerora calculates the flight and sends the board its sensor values. The board's motor commands move the model. This shows what the real firmware does when the barometer fails, GPS is lost or a motor stops, without anything in the air.
+
+**What your firmware needs.** A simulation mode that you add to the Simulink model:
+
+| The firmware must | MAVLink message |
+|---|---|
+| Report the mode. Aerora sends nothing to a board that does not. | `HEARTBEAT` with the flag `MAV_MODE_FLAG_HIL_ENABLED` (32) in `base_mode` |
+| Use these values in place of its own sensors | `HIL_SENSOR` and `HIL_GPS` |
+| Send its motor commands, 0 to 1, at least twice a second. Best is after every sensor message. | `HIL_ACTUATOR_CONTROLS` |
+| Keep the real motor outputs off | None |
+| Disarm on command 400 with 0 | `COMMAND_LONG` |
+
+These are the messages that PX4's own simulation mode uses.
+
+**Set up once, in `config/hil.json`:**
+
+1. `inertia_kg_m2`: roll, pitch and yaw inertia from Fusion's mass properties, for the flight mass.
+2. `yaw_torque_per_thrust_m`: motor torque divided by thrust, from a motor bench test.
+3. `motors`: check the order, place and direction (seen from above) against your firmware, then set `motors_confirmed` to `true`.
+4. `take_off`: the messages that arm your firmware and start the flight, such as `COMMAND_LONG` 400 and 22.
+5. The limits of each flight. They are empty, because only you can say how much height loss or drift is acceptable.
+
+**Run one flight:**
+
+1. Remove the propellers and disconnect the motor power.
+2. Restart the board, so that it starts from fresh estimates.
+3. Choose the flight on the **Test bench** page and approve the run.
+
+Checks can use what really happens to the model: message `SIM` with `altitude_m`, `distance_m`, `speed_m_s`, `climb_m_s`, `tilt_deg` and more. `SIM_ATTITUDE_ERROR` (`degrees`) and `SIM_HEIGHT_ERROR` (`metres`) compare the board's own estimate with the truth. A crash, or no take-off, always fails. The flight path is kept as a CSV file.
+
+The link needs about 160,000 baud for 200 sensor messages a second, so use USB or 921600 baud. The start point sets the magnetic field; change `home` to your test site.
+
+**What it does not show.** The model has no propeller wash, ground effect, flexible arms, moving paint, battery sag or tether. The real sensors and their wiring are not used. A pass here comes before a careful first flight, not instead of one.
