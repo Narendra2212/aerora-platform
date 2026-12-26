@@ -231,6 +231,80 @@ def aircraft_build_record(aircraft: str) -> str:
     return _call("POST", f"/aircraft/{aircraft}/record", {})
 
 
+@server.tool()
+def system_design() -> str:
+    """Thrust, power, battery and endurance of each system design, the power rails, and voltage drop and pin conflicts of the wiring."""
+    return _call("GET", "/design")
+
+
+@server.tool()
+def calculate(calculation: str, inputs: dict, material: str = "", save_as: str = "", area: str = "") -> str:
+    """First-order sums: 'arm' (strength), 'vibration', 'heat' or 'wind'. Call with calculation 'help' for the inputs and materials. Give save_as a title to keep the result as an analysis record."""
+    if calculation == "help":
+        return _call("GET", "/analysis")
+    return _call("POST", "/analysis", {"calculation": calculation, "inputs": inputs, "material": material, "title": save_as, "area": area})
+
+
+@server.tool()
+def bench_status() -> str:
+    """Bench results, boards that can be flashed, flashing history and hardware-in-the-loop scenarios. Flash with call_connector on 'aerora', tool flash_board."""
+    return _call("GET", "/bench")
+
+
+@server.tool()
+def import_bench_data(type: str, path: str, subject: str = "", instruments: list[str] | None = None, link_to: list[str] | None = None) -> str:
+    """Analyse a CSV from the test bench. The type is motor, battery or esc. The subject is a serial number, or a battery record such as BAT-001."""
+    return _call("POST", "/bench", {"type": type, "path": path, "subject": subject, "instruments": instruments or [], "links": link_to or []})
+
+
+@server.tool()
+def purchasing_status(aircraft: int = 1) -> str:
+    """What to buy for this many aircraft, open purchase orders and exchange rates. Live prices: call_connector on 'aerora', tool update_live_prices."""
+    return _call("GET", "/purchasing", params={"aircraft": aircraft})
+
+
+@server.tool()
+def draft_purchase_order(supplier: str, lines: list[dict], expected: str = "") -> str:
+    """Draft an order. Each line has part (PRT-001), quantity and optionally unit_cost_inr. A person approves it and sends it."""
+    return _call("POST", "/orders", {"supplier": supplier, "lines": lines, "expected": expected})
+
+
+@server.tool()
+def production_status() -> str:
+    """Open work orders, inspections, defects and the calibration of instruments."""
+    return _call("GET", "/production")
+
+
+@server.tool()
+def start_work_order(instruction: str, aircraft: str = "", due: str = "") -> str:
+    """Start a work order from an approved work instruction, such as WIN-001. Only people can sign its steps."""
+    return _call("POST", "/work", {"instruction": instruction, "aircraft": aircraft, "due": due})
+
+
+@server.tool()
+def fleet_status() -> str:
+    """Hours, flights and due maintenance of each aircraft, and the cycles and health of each battery."""
+    return _call("GET", "/fleet")
+
+
+@server.tool()
+def software_security() -> str:
+    """Component lists with licences, known vulnerabilities and signed releases."""
+    return _call("GET", "/security")
+
+
+@server.tool()
+def build_status() -> str:
+    """The last build or test of each repository. Start one with call_connector on 'aerora', tool build_code."""
+    return _call("GET", "/builds")
+
+
+@server.tool()
+def ai_agents() -> str:
+    """The agents that run inside Aerora, their jobs and what they have spent. Only a person can start one."""
+    return _call("GET", "/agents")
+
+
 def main():
     server.run("stdio")
 

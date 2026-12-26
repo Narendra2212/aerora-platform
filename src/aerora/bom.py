@@ -136,6 +136,7 @@ def totals(store: Store) -> dict:
         t["no_cost"] += d.get("unit_cost_inr") is None
         t["no_mass"] += d.get("unit_mass_g") is None
         t["no_quantity"] += not n
-        if d.get("stock") is not None and d["stock"] < n:
+        have = d.get("on_hand", d.get("stock"))  # counted at goods-in, or typed in
+        if have is not None and have < n:
             t["short"].append(p["ref"])
     return out

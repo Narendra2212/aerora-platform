@@ -1,0 +1,5 @@
+{
+ "flight-controller": {"chip": "STM32H743VITx", "about": "Main processor of the flight controller"},
+ "flight-controller-io": {"chip": "STM32G071CBTx", "about": "Second processor of the flight controller"},
+ "esc": {"chip": "STM32F401CCUx", "about": "Processor of the ESC"}
+}

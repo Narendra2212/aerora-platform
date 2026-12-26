@@ -20,7 +20,7 @@ from starlette.requests import Request
 from starlette.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from starlette.routing import Route
 
-from . import __version__, bom, dgca, dgca_docs, flightlog, issues, reports, repos, team, weight
+from . import __version__, analysis, bench, bom, design, dgca, dgca_docs, fleet, flightlog, issues, production, reports, repos, team, weight
 from .boards import find_cli
 from .hub import Hub
 from .kinds import KINDS
@@ -31,7 +31,7 @@ WEB = Path(__file__).parent / "web"
 CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 COOKIE, TEAM_COOKIE = "aerora_session", "__Host-aerora-team"
 MAX_BODY, MAX_UPLOAD = 10 * 2**20, flightlog.LIMIT
-UPLOADS, DOWNLOADS = {".csv", ".tlog", ".ulg"}, {".docx", ".pdf", ".zip", ".csv", ".json", ".step"}
+UPLOADS, DOWNLOADS = {".csv", ".tlog", ".ulg", ".elf", ".hex"}, {".docx", ".pdf", ".zip", ".csv", ".json", ".step"}
 
 
 async def _chunks(req, limit):
@@ -243,7 +243,7 @@ def create_app(store: Store, hub: Hub, ui_token: str, agent_token: str, port: in
     async def upload(req, who, b):
         name = re.sub(r"[^A-Za-z0-9._-]+", "_", req.query_params.get("name", ""))[-80:]
         if Path(name).suffix.lower() not in UPLOADS:
-            raise RuleError("Only .csv, .tlog and .ulg files can be uploaded")
+            raise RuleError("Only .csv, .tlog, .ulg, .elf and .hex files can be uploaded")
         folder = store.workspace / "reports" / "uploads"
         folder.mkdir(parents=True, exist_ok=True)
         target = folder / f"{secrets.token_hex(4)}-{name}"
@@ -309,6 +309,100 @@ def create_app(store: Store, hub: Hub, ui_token: str, agent_token: str, port: in
         people.sign_out(req.cookies.get(TEAM_COOKIE))
         return {"signed_in": False}
 
+    # ---- system design, analysis, bench ----
+    async def system(req, who, b):
+        return await thread(design.overview, store)
+
+    async def analyses(req, who, b):
+        if req.method == "GET":
+            return await thread(analysis.view, store)
+        done = await thread(analysis.compute, store, b["calculation"], b.get("inputs") or {}, b.get("material", ""))
+        return done | {"record": (await thread(analysis.save, store, who, b["title"], b.get("area", ""), done))["ref"]} if b.get("title") else done
+
+    async def bench_page(req, who, b):
+        if req.method == "GET":
+            return await thread(sv.bench)
+        return await thread(bench.record, store, who, b["type"], b["path"], b.get("subject", ""), [i for i in b.get("instruments") or [] if i], [i for i in b.get("links") or [] if i])
+
+    # ---- purchasing, production, fleet ----
+    async def purchasing(req, who, b):
+        return await thread(sv.purchasing.overview, int(req.query_params.get("aircraft", 1)))
+
+    async def orders(req, who, b):
+        return await thread(sv.purchasing.order, who, b["supplier"], b["lines"], b.get("expected", ""), b.get("delivery_to", ""))
+
+    async def order_step(req, who, b):
+        ref, step = req.path_params["ref"], req.path_params["step"]
+        if step == "lines":
+            return await thread(sv.purchasing.set_lines, who, ref, b["lines"])
+        if step == "document":
+            return await thread(sv.purchasing.document, who, ref)
+        if not is_human(who):
+            raise RuleError("Only a person who can approve may book goods in")
+        if step == "receive":
+            return await thread(sv.purchasing.receive, who, ref, b["received"], b.get("lot", ""))
+        if step == "close-short":
+            return await thread(sv.purchasing.close_short, who, ref)
+        raise KeyError(step)
+
+    async def stock(req, who, b):
+        return await thread(sv.purchasing.take, who, req.path_params["ref"], b["change"], b.get("reason"))
+
+    async def production_page(req, who, b):
+        return await thread(production.overview, store)
+
+    async def work_start(req, who, b):
+        return await thread(production.start, store, who, b["instruction"], b.get("aircraft", ""), b.get("due", ""))
+
+    async def work_sign(req, who, b):
+        return await thread(production.sign, store, who, req.path_params["ref"], int(b["step"]), b.get("result", ""), b.get("instrument", ""), b.get("serial", ""))
+
+    async def fleet_page(req, who, b):
+        return await thread(fleet.plan, store, who) if req.method == "POST" else await thread(fleet.overview, store)
+
+    async def fleet_done(req, who, b):
+        return await thread(fleet.finish, store, who, req.path_params["ref"], b)
+
+    # ---- code and security ----
+    async def builds(req, who, b):
+        return sv.builder.last()
+
+    async def security(req, who, b):
+        return await thread(sv.security.overview)
+
+    async def security_verify(req, who, b):
+        return await thread(sv.security.verify, b["release"])
+
+    # ---- AI agents ----
+    async def agents(req, who, b):
+        return sv.agents.start(who, b["role"], b["task"]) if req.method == "POST" else sv.agents.view()
+
+    async def agent_job(req, who, b):
+        return await thread(sv.agents.get, int(req.path_params["rid"]))
+
+    async def agent_step(req, who, b):
+        rid, step = int(req.path_params["rid"]), req.path_params["step"]
+        if step not in ("continue", "stop"):
+            raise KeyError(step)
+        return sv.agents.resume(who, rid, str(b.get("text") or "")) if step == "continue" else sv.agents.stop(who, rid)
+
+    async def agent_settings(req, who, b):
+        return sv.agents.save_settings(who, b)
+
+    # ---- adding tools ----
+    async def tool_setup(req, who, b):
+        return await sv.tools.add(who, b) if req.method == "POST" else sv.tools.view()
+
+    async def tool_change(req, who, b):
+        cid, step = req.path_params["cid"], req.path_params["step"]
+        if step == "rules":
+            return await sv.tools.rules(who, cid, b["rules"])
+        if step == "configure":
+            return await sv.tools.configure(who, cid, b)
+        if step == "remove":
+            return await sv.tools.remove(who, cid)
+        raise KeyError(step)
+
     async def index(req: Request):
         if req.headers.get("host") not in hosts:
             return Response("Wrong host", 403)
@@ -326,7 +420,7 @@ def create_app(store: Store, hub: Hub, ui_token: str, agent_token: str, port: in
 
     async def asset(req: Request):
         name = req.path_params["name"]
-        if name not in ("app.js", "style.css"):
+        if name not in ("app.js", "pages.js", "style.css"):
             return Response("Not found", 404)
         return FileResponse(WEB / name, headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"})
 
@@ -356,5 +450,11 @@ def create_app(store: Store, hub: Hub, ui_token: str, agent_token: str, port: in
         r("/alerts", alerts, ("GET", "POST"), admin=True), r("/alerts/test", alerts_test, ("POST",), admin=True),
         r("/team", team_page, ("GET", "POST"), admin=True), r("/team/{name}", team_remove, ("DELETE",), admin=True),
         r("/team/{name}/token", team_token, ("POST",), admin=True), r("/server", server_settings, ("POST",), admin=True),
+        r("/design", system), r("/analysis", analyses, ("GET", "POST")), r("/bench", bench_page, ("GET", "POST")),
+        r("/purchasing", purchasing), r("/orders", orders, ("POST",)), r("/orders/{ref}/{step}", order_step, ("POST",)), r("/parts/{ref}/stock", stock, ("POST",), True),
+        r("/production", production_page), r("/work", work_start, ("POST",)), r("/work/{ref}/sign", work_sign, ("POST",)), r("/fleet", fleet_page, ("GET", "POST")), r("/fleet/{ref}/done", fleet_done, ("POST",), True),
+        r("/builds", builds), r("/security", security), r("/security/verify", security_verify, ("POST",)),
+        r("/agents", agents), r("/agents/start", agents, ("POST",), True), r("/agents/settings", agent_settings, ("POST",), admin=True), r("/agents/{rid:int}", agent_job), r("/agents/{rid:int}/{step}", agent_step, ("POST",), True),
+        r("/tools", tool_setup, admin=True), r("/tools/add", tool_setup, ("POST",), admin=True), r("/tools/{cid}/{step}", tool_change, ("POST",), admin=True),
         r("/sign-in", sign_in, ("POST",), public=True), r("/sign-out", sign_out, ("POST",)),
     ])

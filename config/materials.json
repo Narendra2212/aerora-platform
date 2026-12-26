@@ -1,0 +1,10 @@
+{
+ "about": "Typical textbook values for first sums. Replace them with the supplier's data or your own coupon tests before you rely on a margin.",
+ "materials": {
+  "Aluminium 6061-T6": {"modulus_gpa": 68.9, "strength_mpa": 276, "density_kg_m3": 2700},
+  "Aluminium 7075-T6": {"modulus_gpa": 71.7, "strength_mpa": 503, "density_kg_m3": 2810},
+  "Carbon tube, mixed layup": {"modulus_gpa": 60, "strength_mpa": 400, "density_kg_m3": 1600},
+  "Steel 4130": {"modulus_gpa": 205, "strength_mpa": 435, "density_kg_m3": 7850},
+  "PETG print": {"modulus_gpa": 1.8, "strength_mpa": 30, "density_kg_m3": 1270}
+ }
+}

@@ -9,6 +9,8 @@ import threading
 from contextlib import contextmanager
 from pathlib import Path
 
+from . import gates
+from .errors import RuleError
 from .kinds import KINDS
 
 SCHEMA = """
@@ -23,13 +25,12 @@ CREATE TABLE IF NOT EXISTS runs(id INTEGER PRIMARY KEY, connector TEXT NOT NULL,
   decided_by TEXT, result TEXT, created_at TEXT NOT NULL, finished_at TEXT);
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS users(name TEXT PRIMARY KEY, role TEXT NOT NULL, password TEXT NOT NULL, agent TEXT, created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS agent_runs(id INTEGER PRIMARY KEY, role TEXT NOT NULL, task TEXT NOT NULL, status TEXT NOT NULL, note TEXT NOT NULL DEFAULT '',
+  setup TEXT NOT NULL, messages TEXT NOT NULL, calls TEXT NOT NULL DEFAULT '[]', spent REAL NOT NULL DEFAULT 0, held REAL NOT NULL DEFAULT 0,
+  created_by TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY, ts TEXT NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL,
   ref TEXT NOT NULL, detail TEXT NOT NULL, prev TEXT NOT NULL, hash TEXT NOT NULL);
 """
-
-
-class RuleError(ValueError):
-    """A request that breaks an engineering rule. The message is shown to the user."""
 
 
 def now() -> str:
@@ -164,7 +165,9 @@ class Store:
                 raise RuleError(f"{kind} has no field '{key}'")
             if val in (None, ""):
                 continue
-            if isinstance(spec, list):
+            if spec == "system":
+                pass
+            elif isinstance(spec, list):
                 if val not in spec:
                     raise RuleError(f"{key} must be one of: {', '.join(spec)}")
             elif spec in ("number", "score", "signed"):
@@ -188,9 +191,19 @@ class Store:
             out[key] = val
         return out
 
-    def create(self, actor, kind, title, body="", data=None, links=()) -> dict:
+    @staticmethod
+    def _by_hand(kind, data, old):
+        """Refuse a hand-written value for a field that only the platform may write, such as a signed step."""
+        for key, val in (data or {}).items():
+            if KINDS[kind]["fields"].get(key) == "system" and val != old.get(key):
+                raise RuleError(f"{key} is written by the platform and cannot be changed by hand")
+
+    def create(self, actor, kind, title, body="", data=None, links=(), system=None) -> dict:
+        """`system` holds platform-written fields. Only this package's own code may pass it."""
         if kind not in KINDS:
             raise RuleError(f"Unknown record type '{kind}'")
+        self._by_hand(kind, data, {})
+        data = {**(data or {}), **(system or {})}
         if kind == "evidence":
             raise RuleError("Add evidence from a file, so that its checksum is recorded")
         return self._insert(actor, kind, title, body, self._clean(kind, data), links)
@@ -215,7 +228,7 @@ class Store:
 
     def _unique_serial(self, kind, data, ref=None):
         serial = data.get("serial_number")
-        if kind in ("aircraft", "component") and serial:
+        if kind in ("aircraft", "component", "battery", "instrument") and serial:
             for other in self.items(kind):
                 if other["ref"] != ref and other["data"].get("serial_number", "").lower() == serial.lower() \
                         and other["data"].get("part") == data.get("part"):
@@ -228,6 +241,7 @@ class Store:
                 raise RuleError(f"{ref} was changed by someone else. Reload it and try again")
             if item["status"] in KINDS[item["kind"]]["locked"]:
                 raise RuleError(f"{ref} is {item['status']}. Reopen it before changing it")
+            self._by_hand(item["kind"], data, item["data"])
             merged = self._clean(item["kind"], {**item["data"], **(data or {})})
             new = {"title": item["title"] if title is None else title.strip(),
                    "body": item["body"] if body is None else body, "data": merged}
@@ -239,6 +253,18 @@ class Store:
                 self.db.execute("UPDATE items SET title=?, body=?, data=?, rev=rev+1, updated_at=? WHERE ref=?",
                                 (new["title"], new["body"], json.dumps(merged), now(), ref))
                 self.log(actor, "update", ref, {"before": before, "after": new})
+        return self.get(ref)
+
+    def record(self, actor, ref, **system) -> dict:
+        """Write platform fields, also on a locked record: a receipt changes an approved order, for example."""
+        with self.tx():
+            item = self.get(ref)
+            if wrong := [k for k in system if KINDS[item["kind"]]["fields"].get(k) != "system"]:
+                raise RuleError(f"{', '.join(wrong)} is not a platform field")
+            data = self._clean(item["kind"], {**item["data"], **system})
+            if data != item["data"]:
+                self.db.execute("UPDATE items SET data=?, rev=rev+1, updated_at=? WHERE ref=?", (json.dumps(data), now(), ref))
+                self.log(actor, "update", ref, {"before": {k: item["data"].get(k) for k in system}, "after": system})
         return self.get(ref)
 
     def set_status(self, actor, ref, status, note="") -> dict:
@@ -253,6 +279,7 @@ class Store:
                 raise RuleError(f"Only a person who can approve may move {ref} from {item['status']} to {status}")
             self._gate(item, status)
             self._write_status(actor, item, status, note)
+            gates.after(self, actor, item, status)
             if item["kind"] == "test" and item["status"] == "passed":
                 for req in item["links"]:  # a requirement cannot stay verified on a withdrawn test
                     if req["kind"] == "requirement" and req["status"] == "verified":
@@ -266,6 +293,7 @@ class Store:
     def _gate(self, item, status):
         """What must be true before a record may claim a status."""
         kind, links = item["kind"], item["links"]
+        gates.check(self, item, status)
         linked = lambda k: [i for i in links if i["kind"] == k]  # noqa: E731
         if (kind, status) in {("test", "passed"), ("test", "failed"), ("document", "approved"), ("issue", "closed")}:
             evidence = linked("evidence")
@@ -309,6 +337,7 @@ class Store:
             problems += [f"{i['ref']} is an open {i['data']['severity']} issue" for i in linked("issue")
                          if i["status"] != "closed" and i["data"].get("severity") in ("high", "critical")]
             problems += [f"{k.replace('_', ' ')} is not set" for k in ("serial_number", "configuration", "firmware_version") if not item["data"].get(k)]
+            problems += gates.open_work(self, item["ref"])
             if not parts:
                 problems.append("no serialised components are linked")
             if status == "released":
@@ -322,6 +351,8 @@ class Store:
                 raise RuleError(f"{item['ref']} cannot be {status}: " + "; ".join(problems))
         if kind == "aircraft" and status == "in_service" and item["status"] != "released":
             raise RuleError(f"{item['ref']} must be released first")
+        if kind == "aircraft" and status == "in_service" and (problems := gates.open_work(self, item["ref"])):
+            raise RuleError(f"{item['ref']} cannot go into service: " + "; ".join(problems))
         if kind == "release" and status == "released":
             reqs = linked("requirement")
             problems = [f"{r['ref']} is {r['status']}" for r in reqs if r["status"] != "verified"]

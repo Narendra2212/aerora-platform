@@ -7,7 +7,7 @@ import os
 import shutil
 import sys
 import tempfile
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
 import jsonschema
@@ -66,13 +66,7 @@ class Connector:
         try:
             async with self._transport() as (read, write), ClientSession(read, write) as session:
                 await session.initialize()
-                tools, cursor = {}, None
-                while True:
-                    page = await session.list_tools(cursor=cursor) if cursor else await session.list_tools()
-                    tools |= {t.name: t for t in page.tools}
-                    cursor = getattr(page, "next_cursor", None)
-                    if not cursor:
-                        break
+                tools = await self._list(session)
                 self._session, self.tools, self.state, self.error = session, tools, "on", ""
                 if not ready.done():
                     ready.set_result(None)
@@ -112,7 +106,21 @@ class Connector:
         if self.state != "on":
             await self.start()
         async with self.busy:
-            return await self._session.call_tool(tool, args, read_timeout_seconds=self.cfg.get("timeout", 300))
+            result = await self._session.call_tool(tool, args, read_timeout_seconds=self.cfg.get("timeout", 300))
+            if self.cfg.get("tools_change"):  # some servers offer more tools once they are connected to their program
+                with suppress(MCPError):
+                    self.tools = await self._list(self._session)
+            return result
+
+    @staticmethod
+    async def _list(session):
+        tools, cursor = {}, None
+        while True:
+            page = await session.list_tools(cursor=cursor) if cursor else await session.list_tools()
+            tools |= {t.name: t for t in page.tools}
+            cursor = getattr(page, "next_cursor", None)
+            if not cursor:
+                return tools
 
 
 class Hub:
@@ -217,14 +225,14 @@ class Hub:
                 (cid, tool, json.dumps(args, sort_keys=True), risk, f"Step of run {parent}", f"workflow:run-{parent}",
                  run["decided_by"] or run["requested_by"], now())).lastrowid
             self.store.log(f"workflow:run-{parent}", "request", f"run-{rid}", {"connector": cid, "tool": tool, "args": args, "risk": risk})
-        await self._execute(rid)
+        text = await self._execute(rid)  # the full answer: the stored one may be cut
         done = self.run(rid)
         if done["status"] != "done":
             raise RuleError(f"{tool} ended as {done['status']}: {(done['result'] or '')[-600:]}")
         try:
-            return json.loads(done["result"])
+            return json.loads(text)
         except ValueError:
-            return done["result"]
+            return text
 
     def progress(self, rid, text):
         with self.store.tx():
@@ -277,7 +285,9 @@ class Hub:
             return
         try:
             result = await c.call(run["tool"], run["args"])
-            self._finish(rid, "failed" if result.is_error else "done", self._text(result))
+            text = self._text(result)
+            self._finish(rid, "failed" if result.is_error else "done", text)
+            return text
         except MCPError as e:
             if e.error.code in (CONNECTION_CLOSED, REQUEST_TIMEOUT):
                 self._lost(rid, run, e)

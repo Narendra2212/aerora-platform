@@ -4,7 +4,8 @@
 Claude ── aerora-agent (MCP) ──┐
                                ├── local service (127.0.0.1) ── records, approvals, audit log (SQLite)
 Aerora window (you) ───────────┘            │
-                                            └── MCP connections: KiCad, Fusion, Simulink, MATLAB, Isaac Sim on AWS
+                                            └── MCP connections: KiCad, Fusion, Simulink, MATLAB, Isaac Sim on AWS,
+                                            │   DigiKey and Mouser, Ansys, OpenFOAM, board debugger, your own
                                             └── "aerora": the platform's own automations
 ```
 
@@ -25,6 +26,12 @@ An automation, such as the vision pipeline, is one call that you approve once. I
 
 Claude and the window use different keys. Claude's key cannot approve calls, approve records or release a board. This protects against an agent that makes a mistake. It does not protect against other programs that already run under your Windows account, which can read the app's files.
 
+Boards are flashed only by the `flash_board` automation. The debugger's own flash tools cannot be called directly.
+
+**Tools that you add.** Everything in a new tool is a write. An administrator can mark single tools as read, critical or never allowed, by exact name. The rules of the tools that come with Aerora can only change in `config/connectors.json`, so that Git records it.
+
+**AI agents** work inside the app and use the same approvals as Claude outside it. Their calls are logged as `agent:aerora/<role>`.
+
 ## Rules for records
 
 - A test is passed only with evidence. Evidence is a file whose checksum still matches.
@@ -32,6 +39,8 @@ Claude and the window use different keys. Claude's key cannot approve calls, app
 - A release needs verified requirements and no open high or critical issues in its area.
 - An aircraft is released only when its components are installed, its linked tests are passed, no linked high or critical issue is open, and its weighed mass is recorded.
 - An automatic check opens an issue, updates it and marks it fixed. Only a person closes it.
+- Fields that the platform writes, such as signed steps, stock and order lines, cannot be typed in.
+- Stock changes through goods in, an accepted inspection or a logged correction.
 - Fabrication files need a clean check of the exact board and schematic files.
 - The DGCA pack marks missing items as missing and never claims compliance.
 

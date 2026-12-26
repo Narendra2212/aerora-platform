@@ -1,0 +1,12 @@
+{
+ "about": "Starting schedule. Set the intervals from the makers' manuals and your own test results. An item is due at whichever limit comes first.",
+ "warn_hours": 2,
+ "warn_days": 7,
+ "schedule": [
+  {"name": "Propeller and motor check", "every_hours": 10, "every_days": 30, "task": "Look for cracks, chips and play. Turn each motor by hand. Check the screws against their marks."},
+  {"name": "Frame and arm joints", "every_hours": 25, "every_days": 90, "task": "Check arms, folding joints and bolts for cracks and loose fit."},
+  {"name": "Wiring and connectors", "every_hours": 25, "every_days": 90, "task": "Check power connectors for heat marks, and wires for wear."},
+  {"name": "Paint system clean and seal check", "every_flights": 20, "every_days": 30, "task": "Flush the pump, lines and nozzle. Check seals and the tank."},
+  {"name": "Sensor calibration", "every_days": 90, "task": "Calibrate compass and accelerometer. Compare the airspeed or range sensor with a reference."}
+ ]
+}

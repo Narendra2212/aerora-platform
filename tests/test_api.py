@@ -38,7 +38,8 @@ def test_every_page_has_data(app):
         c.get("/?t=ui-token")
         o = c.get("/api/overview").json()
         assert o["issues"][0]["data"]["severity"] == "critical" and o["audit_broken_at"] is None and len(o["dgca"]) == 14
-        for path in ("meta", "items?kind=task", "items/ISS-001", "connectors", "runs", "boards", "dgca", "repos", "audit", "automation", "weight", "bom", "progress", "alerts", "team"):
+        for path in ("meta", "items?kind=task", "items/ISS-001", "connectors", "runs", "boards", "dgca", "repos", "audit", "automation", "weight", "bom", "progress", "alerts", "team",
+                     "design", "analysis", "bench", "purchasing", "production", "fleet", "builds", "security", "agents", "tools"):
             assert c.get(f"/api/{path}").status_code == 200, path
         assert c.get("/api/items/NO-1").status_code == 404
         assert c.post("/api/items", json={"kind": "task"}).status_code == 404

@@ -1,0 +1,5 @@
+{
+ "motor": {"min_max_thrust_n": null, "max_max_temperature_c": null, "max_max_vibration_g": null},
+ "battery": {"min_capacity_ah": null, "max_resistance_mohm": null, "min_min_voltage_v": null, "max_max_temperature_c": 60},
+ "esc": {"max_max_temperature_c": null, "max_last_minute_rise_c": 1, "min_efficiency_pct": null}
+}

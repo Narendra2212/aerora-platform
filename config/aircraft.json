@@ -63,5 +63,11 @@
    "value": "60 kgf",
    "source": "engines/simulation/configs/project.yaml (AD-P24)"
   }
- ]
+ ],
+ "wiring": {
+  "max_drop_pct": 3,
+  "max_current_density_a_mm2": 10,
+  "wire_temperature_c": 75,
+  "source": "Starting values. Set them from the wire maker's data and your bundling."
+ }
 }

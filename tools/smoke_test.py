@@ -28,7 +28,7 @@ async def drive(data):
     params = StdioServerParameters(command=str(folder / f"aerora-agent{ext}"), env={"AERORA_DATA": data})
     async with stdio_client(params) as (r, w), ClientSession(r, w) as s:
         await s.initialize()
-        assert len((await s.list_tools()).tools) >= 28
+        assert len((await s.list_tools()).tools) >= 40
         out = await s.call_tool("overview", {})
         assert not out.is_error and len(json.loads(out.content[0].text)["dgca"]) == 14
         refused = await s.call_tool("set_status", {"ref": "REQ-001", "status": "approved"})
@@ -37,6 +37,15 @@ async def drive(data):
         drafts = await s.call_tool("draft_dgca_documents", {})
         assert not drafts.is_error, drafts.content[0].text
         assert all((root / f).stat().st_size > 5000 for d in json.loads(drafts.content[0].text)["documents"] for f in d["files"])
+        lists = await s.call_tool("call_connector", {"connector": "aerora", "tool": "make_component_lists", "args": {}, "reason": "smoke test"})
+        assert not lists.is_error, lists.content[0].text
+        for _ in range(60):
+            view = json.loads((await s.call_tool("software_security", {})).content[0].text)
+            if view["sbom"]:
+                break
+            await asyncio.sleep(0.5)
+        names = json.loads((root / view["sbom"]["products"][0]["file"]).read_text(encoding="utf-8"))["components"]
+        assert {"anthropic", "pyserial", "pymavlink"} <= {c["name"].lower() for c in names}, "the package details are missing"
         flight = await s.call_tool("import_flight_log", {"path": telemetry()})
         assert not flight.is_error and "Battery too low" in flight.content[0].text, flight.content[0].text
 

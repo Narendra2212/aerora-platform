@@ -15,12 +15,19 @@
 | Production | Bill of materials import, weight and balance, serial numbers, build records | Costs, masses and positions of the parts |
 | Flight | Import of CSV, .tlog and .ulg logs with problem detection | Limits for your aircraft. ArduPilot .bin logs must be converted first. |
 | Team | Alerts, roles and a server on your network | People and their passwords |
-| Ground station | Branch, pull request and CI state | Licence review for QGroundControl |
+| Ground station | Branch, pull request and CI state, build and test from the app | Licence review for QGroundControl. A first build on your computer. |
+| AI agents | Six agents with approvals and a spending limit | A Claude sign-in and your limits |
+| System design | Thrust, power, battery, flight time, rails, wires and pins | Your design values and a motor test |
+| Analysis | Quick sums for strength, vibration, heat and wind. Connections for Ansys and OpenFOAM. | A licence for Ansys, OpenFOAM in WSL, and real material data |
+| Test bench | Motor, battery and ESC data, approved flashing, hardware-in-the-loop tests | Limits, a probe, and a first run on a real board |
+| Purchasing | Live prices, orders, goods in, stock | DigiKey and Mouser keys, exchange rates. LCSC has no connection. |
+| Production and fleet | Work instructions, signed steps, inspections, defects, maintenance, batteries | Your instructions, instruments and intervals |
+| Software security | Component lists, licences, vulnerability check, signed releases | A licence review by a person |
 
 ## Next
 
 1. Test each connection on your computer and correct the tool rules.
 2. Settle the aircraft baseline (24 kg or 25 kg).
 3. Add the fault inputs to the flight model, starting with the barometer.
-4. Hardware-in-the-loop tests, with a person approving each flash.
-5. Software bill of materials and licence report.
+4. Set the limits in `config/bench.json` and `config/hil.json`, then flash one board without propellers.
+5. Run the first Isaac Sim sensor check again. The last one failed.

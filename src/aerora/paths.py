@@ -12,6 +12,13 @@ def data_dir() -> Path:
     return path
 
 
+def write_private(path: Path, text: str):
+    """A file that only this user can read."""
+    path.unlink(missing_ok=True)
+    with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as f:
+        f.write(text)
+
+
 def is_workspace(path: Path) -> bool:
     return (path / "config" / "connectors.json").is_file() and (path / "config" / "repos.json").is_file()
 

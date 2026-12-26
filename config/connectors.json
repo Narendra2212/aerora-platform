@@ -86,5 +86,66 @@
       {"label": "Train model (smoke test)", "tool": "adp24_run_task", "args": {"task": "train", "smoke": true}},
       {"label": "Stop GPU worker", "tool": "adp24_worker", "args": {"action": "stop"}}
     ]
+  },
+  "suppliers": {
+    "label": "Component prices (Partuno)",
+    "area": "purchasing",
+    "enabled": false,
+    "about": "Live price, stock and lifecycle from DigiKey and Mouser. It cannot place an order.",
+    "setup": "Needs Python 3.12 and 'uv tool install partuno==4.0.1'. Set MOUSER_SEARCH_API_KEY, and DIGIKEY_CLIENT_ID, DIGIKEY_CLIENT_SECRET and DIGIKEY_ACCESS_TOKEN, as environment variables. Then turn it on under Add a tool.",
+    "command": "partuno-mcp",
+    "timeout": 240,
+    "env": {"DIGIKEY_SITE": "IN", "DIGIKEY_CURRENCY": "INR", "DIGIKEY_LANGUAGE": "en"},
+    "env_from": ["DIGIKEY_CLIENT_ID", "DIGIKEY_CLIENT_SECRET", "DIGIKEY_ACCESS_TOKEN", "MOUSER_SEARCH_API_KEY", "MOUSER_ACCOUNT_API_KEY"],
+    "policy": {
+      "read": ["search_products", "get_*", "research_product", "list_*", "analyze_bom", "optimize_bom_pricing", "audit_lifecycle", "diff_mylist", "search_orders", "decode_barcode", "batch_decode_barcodes", "compare_barcodes_to_mylist", "lookup_packing_list", "search_mouser_products", "search_mouser_order_history", "preview_mouser_cart_change", "compare_component_offers", "recommend_components"],
+      "critical": ["delete_*", "remove_*", "sync_mylist", "execute_mouser_cart_change"]
+    },
+    "actions": []
+  },
+  "structures": {
+    "label": "Structural analysis (Ansys MAPDL)",
+    "area": "analysis",
+    "enabled": false,
+    "tools_change": true,
+    "about": "Finite-element strength, vibration and heat runs in Ansys Mechanical APDL.",
+    "setup": "Needs a licensed Ansys, Python 3.12 or newer and 'uv tool install ansys-mapdl-mcp==0.3.2'. Then turn it on under Add a tool. More tools appear after it has launched or connected to MAPDL.",
+    "command": "ansys-mapdl-mcp",
+    "timeout": 3600,
+    "policy": {
+      "read": ["check_mapdl_status", "check_mapdl_installed", "list_mapdl_instances", "get_guidelines_for"],
+      "critical": ["run_python_code", "custom_plot"]
+    },
+    "actions": [{"label": "Is Ansys installed?", "tool": "check_mapdl_installed"}]
+  },
+  "airflow": {
+    "label": "Airflow (OpenFOAM)",
+    "area": "analysis",
+    "enabled": false,
+    "about": "CFD cases: mesh, solve, watch progress and read the forces.",
+    "setup": "Needs OpenFOAM in WSL2 and the openfoam-mcp server at commit f7bef83bc7d95739c2884d344059dce97a412361 of github.com/0xFFD/openfoam-mcp. docs/ANALYSIS.md has the steps. Then turn it on under Add a tool.",
+    "command": "wsl.exe",
+    "args": ["-d", "Ubuntu", "--exec", "bash", "-lc", "exec ~/openfoam-mcp/.venv/bin/openfoam-mcp serve --no-scripts --workspace ~/aerora-cfd"],
+    "timeout": 3600,
+    "policy": {
+      "read": ["foam_*", "list_*", "case_summary", "validate_case", "compare_cases", "read_*", "job_status", "solver_progress", "geometry_info", "flow_calculator", "field_stats", {"tool": "get_dict", "args": {"expand": false}}],
+      "critical": ["clean_case", "delete_case", "stop_job", {"tool": "create_case", "args": {"overwrite": true}}]
+    },
+    "actions": [{"label": "OpenFOAM version", "tool": "foam_info"}, {"label": "List cases", "tool": "list_cases"}]
+  },
+  "debugger": {
+    "label": "Board debugger (ST-Link, J-Link)",
+    "area": "bench",
+    "enabled": false,
+    "about": "Reads a board on the bench over ST-Link or J-Link. Flashing goes through Aerora's own approval.",
+    "setup": "Needs Rust and 'cargo install --locked --git https://github.com/Adancurusul/embedded-debugger-mcp --rev b6d4d8b3c35178104c2e45a7a180cca1f8adf81a'. Then turn it on under Add a tool.",
+    "command": "embedded-debugger-mcp",
+    "args": ["--allow-flash-erase", "serve"],
+    "timeout": 300,
+    "policy": {
+      "read": ["list_probes", "probe_info", "get_status", "read_memory", "diagnose_fault", "unwind_exception", "flash_verify", "rtt_channels", "rtt_read"],
+      "critical": ["write_memory", "flash_erase", "flash_program", "run_firmware"]
+    },
+    "actions": [{"label": "Find probes", "tool": "list_probes"}]
   }
 }

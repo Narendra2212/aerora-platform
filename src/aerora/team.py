@@ -136,7 +136,7 @@ def certificate(folder: Path, names: list[str]) -> tuple[Path, Path, str]:
     from cryptography.hazmat.primitives import hashes, serialization
     from cryptography.hazmat.primitives.asymmetric import ec
     from cryptography.x509.oid import NameOID
-    from .desktop import write_private
+    from .paths import write_private
     folder.mkdir(parents=True, exist_ok=True)
     cert_file, key_file, today = folder / "aerora-cert.pem", folder / "aerora-key.pem", dt.datetime.now(dt.timezone.utc)
 

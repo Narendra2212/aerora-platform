@@ -1,6 +1,6 @@
 # Setup
 
-Your paths and switches go in `%LOCALAPPDATA%\Aerora\connectors.local.json`. It lies over `config/connectors.json`. Approval rules can only be changed in `config/connectors.json`, so that Git records the change.
+You can turn tools on, change where they are and connect new ones on the **Add a tool** page. It writes `%LOCALAPPDATA%\Aerora\connectors.local.json`. That file lies over `config/connectors.json`. The approval rules of the tools below can only be changed in `config/connectors.json`, so that Git records the change.
 
 ```json
 {
@@ -43,6 +43,9 @@ From source, Claude Code reads `.mcp.json` in this folder. The app must be open 
 | Simulink | Python with `pip install -r engines/matlab/requirements.txt` for your MATLAB version. Set `AERORA_MODEL_PATH` to a **copy** of the flight model. |
 | MATLAB | [matlab-mcp-server](https://github.com/matlab/matlab-mcp-server) on PATH, MATLAB R2021a or later. |
 | Isaac Sim and vision | AWS CLI signed in to the `aerora-adp24` profile. Set `AERORA_AWS_PROFILE` and the other `AERORA_` variables if yours differ from the defaults. |
+| Prices (DigiKey, Mouser) | Python 3.12 and `uv tool install partuno==4.0.1`. Set `MOUSER_SEARCH_API_KEY` for Mouser. DigiKey also needs `DIGIKEY_CLIENT_ID`, `DIGIKEY_CLIENT_SECRET` and `DIGIKEY_ACCESS_TOKEN`; that token runs out after about ten minutes, so start with Mouser only. |
+| Ansys, OpenFOAM | See [ANALYSIS.md](ANALYSIS.md). |
+| Board debugger | See [BENCH.md](BENCH.md). |
 | Pull requests and CI | GitHub CLI, signed in with `gh auth login`. Clone the ground station next to this folder. |
 
 In the installed app, `${python}` means the `python` on PATH. Point `command` at another one if your packages are elsewhere.
@@ -57,13 +60,23 @@ python -m venv engines/fusion-local/.venv
 engines\fusion-local\.venv\Scripts\pip install "mcp<2" -e engines/fusion-local
 ```
 
-## 5. Alerts
+## 5. AI agents
+
+The agents need a Claude Console account. It is separate from a claude.ai subscription and bills by use. Get the `ant` program for Windows from [its releases](https://github.com/anthropics/anthropic-cli/releases), then sign in:
+
+```bash
+ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
+```
+
+Reopen Aerora, open **AI agents**, set the limits and turn them on. The default model needs an account that keeps data for 30 days. If yours keeps none, choose another model on the page.
+
+## 6. Alerts
 
 Open **Alerts** in the app. For your phone, install the ntfy app, turn phone alerts on, save, and subscribe to the topic that the page shows. For email, set `AERORA_SMTP_PASSWORD` to the password of the mail account (for Gmail, an app password), reopen Aerora and fill in the page.
 
 Alerts pass through ntfy.sh or your mail provider. They only say that something is waiting or has failed.
 
-## 6. Team server
+## 7. Team server
 
 1. Open **Team server**, add yourself as admin, then add the others.
 2. Turn on network access, save, and reopen Aerora. Windows asks once whether to allow it on private networks.

@@ -4,7 +4,7 @@ from __future__ import annotations
 import asyncio
 import datetime as dt
 
-from . import issues, reports
+from . import fleet, issues, reports
 from .boards import find_cli
 from .store import now, sha256
 
@@ -46,6 +46,7 @@ class Autopilot:
                 if self.on:
                     await self.tick()
                 await self._weekly()
+                await self._maintenance()
                 self.error = ""
             except Exception as e:  # noqa: BLE001 - one bad round must not end the watch
                 self.error = str(e) or type(e).__name__
@@ -96,3 +97,12 @@ class Autopilot:
             self.busy = "Writing the weekly report"
             r = await asyncio.to_thread(reports.weekly, self.store, "system:weekly")
             self.alert("default", f"The weekly report is ready: {r['overdue']} overdue tasks, {r['blocked_milestones']} blocked milestones.")
+
+    async def _maintenance(self):
+        """Once a day, open the maintenance that has become due."""
+        today = f"{dt.date.today()}"
+        if self.store.setting("fleet.planned") != today:
+            made = (await asyncio.to_thread(fleet.plan, self.store, "system:fleet"))["opened"]
+            self.store.save_setting("fleet.planned", today)
+            if made:
+                self.alert("high", f"Maintenance is due: {len(made)} new records.")

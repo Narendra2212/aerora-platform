@@ -2,7 +2,7 @@
 [Setup]
 AppId={{6B0C2F5E-3C0B-4B57-9B0E-7F1D0C9A4E21}
 AppName=Aerora
-AppVersion=0.2.0
+AppVersion=0.3.0
 AppPublisher=Aerora Dynamics
 DefaultDirName={localappdata}\Programs\Aerora
 DefaultGroupName=Aerora

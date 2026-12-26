@@ -37,10 +37,14 @@ function action(label, fn, props = {}) {
   } }, label);
 }
 
-const words = (s) => String(s).replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase());
-const NAMES = { mpn: "Part number", unit_cost_inr: "Unit cost (INR)", unit_mass_g: "Unit mass (g)", mass_kg: "Mass (kg)", weighed_mass_kg: "Weighed mass (kg)", tolerance_pct: "Tolerance (%)", x_mm: "X (mm)", y_mm: "Y (mm)", z_mm: "Z (mm)", uin: "UIN", gcs_version: "Ground station version", log_sha256: "Log SHA-256", auto_key: "Check key", takeoff_mass_kg: "Take-off mass (kg)", duration_min: "Duration (min)", sha256: "SHA-256" };
+const words = (s) => s === "ok" ? "OK" : String(s).replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase());
+const NAMES = { mpn: "Part number", unit_cost_inr: "Unit cost (INR)", unit_mass_g: "Unit mass (g)", mass_kg: "Mass (kg)", weighed_mass_kg: "Weighed mass (kg)", tolerance_pct: "Tolerance (%)", x_mm: "X (mm)", y_mm: "Y (mm)", z_mm: "Z (mm)", gcs_version: "Ground station version", log_sha256: "Log SHA-256", auto_key: "Check key", duration_min: "Duration (min)", sha256: "SHA-256", uin: "UIN",
+  takeoff_mass_kg: "Take-off mass (kg)", propeller_diameter_m: "Propeller diameter (m)", motor_efficiency: "Motor efficiency (0 to 1)", esc_efficiency: "ESC efficiency (0 to 1)", figure_of_merit: "Figure of merit (0 to 1)", max_thrust_per_rotor_n: "Largest thrust of one rotor (N)", thrust_curve: "Motor test (evidence ID)", altitude_m: "Altitude (m)", temperature_c: "Air temperature (°C)",
+  cell_voltage_v: "Cell voltage (V)", battery_capacity_ah: "Battery capacity (Ah)", battery_usable_pct: "Usable battery (%)", battery_resistance_mohm: "Battery resistance (mΩ)", battery_max_a: "Battery current limit (A)", tether_power_w: "Tether power (W)", reserve_min: "Reserve (min)", required_endurance_min: "Required flight time (min)", required_thrust_ratio: "Required thrust-to-weight ratio",
+  voltage_v: "Voltage (V)", power_w: "Power (W)", peak_w: "Peak power (W)", duty_pct: "Duty (%)", current_a: "Current (A)", wire_awg: "Wire size (AWG)", length_m: "Length one way (m)", total_inr: "Total (INR)", capacity_ah: "Capacity (Ah)", measured_capacity_ah: "Measured capacity (Ah)", resistance_mohm: "Resistance (mΩ)", min_health_pct: "Lowest health (%)", time_min: "Time (min)", on_hand: "In stock", lead_time_days: "Lead time (days)" };
 const name = (k) => NAMES[k] || words(k);
 const TONE = { critical: "red", failed: "red", unknown: "red", problem: "red", incident: "red", "over limit": "red", "not better": "red", "at risk": "amber", incomplete: "amber", "no data": "amber", working: "amber", undone: "amber", "not set up": "amber", "within limit": "green", applied: "green", installed: "green", accepted: "green", weighed: "green", in_service: "green", inspected: "green", error: "red", missing: "red", high: "amber", blocked: "amber", pending: "amber", review: "amber", running: "amber", "in progress": "amber", open: "amber",
+  "not met": "red", grounded: "red", due: "red", "not valid": "red", refused: "red", soon: "amber", waiting: "amber", limit: "amber", stopped: "amber", part_received: "amber", quarantined: "amber", contained: "amber", "not known": "amber", "out of date": "amber", ok: "green", valid: "green", "meets its limits": "green", "meets the limit": "green", complete: "green", received: "green", in_use: "green", agreed: "green", reviewed: "green", measured: "green",
   verified: "green", passed: "green", approved: "green", done: "green", ready: "green", closed: "green", released: "green", on: "green", implemented: "green", decided: "green" };
 const status = (s) => h("span", { className: `status ${TONE[s] || ""}` }, words(s));
 const when = (t) => t ? new Date(t).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "";
@@ -62,8 +66,11 @@ const COLUMNS = {
   mass: ["configurations", "mass_kg", "tolerance_pct", "x_mm", "y_mm", "z_mm"], parameter: ["fusion_name", "value", "unit", "minimum", "maximum"],
   aircraft: ["serial_number", "configuration", "firmware_version", "weighed_mass_kg"], component: ["serial_number", "lot", "part", "supplier"],
   release: ["area", "version"], flight: ["date", "location", "configuration", "duration_min", "outcome"], evidence: ["path", "size"],
+  design: ["configuration", "takeoff_mass_kg", "rotors"], load: ["rail", "role", "voltage_v", "power_w", "peak_w"], interface: ["from_unit", "to_unit", "type", "connector", "wire_awg"], analysis: ["area", "method", "result", "margin_of_safety"],
+  supplier: ["country", "supplies", "lead_time_days"], purchase_order: ["supplier", "expected", "total_inr"], work_instruction: ["area", "revision", "station"], work_order: ["aircraft", "due"], inspection: ["type", "part", "quantity", "accepted_quantity", "inspector"],
+  defect: ["found_at", "part", "severity", "cause", "disposition"], instrument: ["serial_number", "measures", "calibration_due"], battery: ["serial_number", "capacity_ah", "max_cycles"], maintenance: ["aircraft", "type", "due", "done_on"],
 };
-const numeric = new Set(["rpn", "quantity", "unit_cost_inr", "unit_mass_g", "takeoff_mass_kg", "size", "duration_min", "stock", "mass_kg", "weighed_mass_kg", "tolerance_pct", "x_mm", "y_mm", "z_mm", "value", "minimum", "maximum"]);
+const numeric = new Set(["rpn", "quantity", "unit_cost_inr", "unit_mass_g", "takeoff_mass_kg", "size", "duration_min", "stock", "mass_kg", "weighed_mass_kg", "tolerance_pct", "x_mm", "y_mm", "z_mm", "value", "minimum", "maximum", "rotors", "voltage_v", "power_w", "peak_w", "wire_awg", "margin_of_safety", "lead_time_days", "total_inr", "accepted_quantity", "capacity_ah", "max_cycles"]);
 
 function cell(item, col) {
   const v = col === "rpn" ? item.rpn : item.data[col];
@@ -91,7 +98,7 @@ async function recordsPage(kind) {
 }
 
 function show(...kids) {
-  const d = $("dialog"); d.replaceChildren(...kids.flat().filter(Boolean)); if (!d.open) d.showModal(); d.scrollTop = 0;
+  const d = $("dialog"); d.replaceChildren(...kids.flat(4).filter(Boolean)); if (!d.open) d.showModal(); d.scrollTop = 0;
 }
 const closeButton = () => h("button", { type: "button", onclick: () => $("dialog").close() }, "Close");
 
@@ -104,7 +111,7 @@ function field(key, spec, value = "") {
 }
 
 function editItem(kind, item) {
-  const fields = meta.kinds[kind].fields;
+  const fields = Object.fromEntries(Object.entries(meta.kinds[kind].fields).filter(([, s]) => s !== "system"));
   const form = h("form", { onsubmit: async (e) => {
     e.preventDefault();
     const f = new FormData(form), data = Object.fromEntries(Object.keys(fields).map((k) => [k, f.get(k)]));
@@ -136,13 +143,13 @@ function evidenceForm(link) {
 async function openItem(ref) {
   let i; try { i = await api(`/items/${ref}`); } catch (e) { return toast(e.message); }
   const spec = meta.kinds[i.kind], locked = spec.locked.includes(i.status);
-  const again = async () => { await openItem(ref); render(); };
+  const again = async () => { await openItem(ref); render(); }, own = ITEM[i.kind] ? await ITEM[i.kind](i, again) : [];
   const linkTo = h("input", { placeholder: "ID to link, e.g. TST-001", "aria-label": "ID to link" });
   const next = h("select", { "aria-label": "New status" }, spec.statuses.map((s) => h("option", { value: s, selected: s === i.status }, words(s))));
   const note = h("input", { placeholder: "Note (optional)", "aria-label": "Note" });
   show(h("div", { className: "bar" }, h("h1", {}, `${i.ref} ${i.title}`), status(i.status)),
     i.body && h("p", { style: "white-space:pre-wrap" }, i.body),
-    table(["Field", "Value"], [...Object.entries(i.data).map(([k, v]) => [name(k), String(v)]), ...(i.rpn ? [["RPN", String(i.rpn)]] : [])], "No fields filled in yet."),
+    table(["Field", "Value"], [...Object.entries(i.data).filter(([k]) => !HIDDEN.has(k)).map(([k, v]) => [name(k), plain(v)]), ...(i.rpn ? [["RPN", String(i.rpn)]] : [])], "No fields filled in yet."), own,
     i.kind !== "evidence" && [h("h2", {}, "Status"), h("div", { className: "bar" }, next, note, action("Change status", async () => { await api(`/items/${ref}/status`, { status: next.value, note: note.value }); await again(); }))],
     h("h2", {}, "Linked records"),
     table(["ID", "Title", "Status", ""], i.links.map((l) => [refCell(l), l.title, status(l.status), action("Unlink", async () => { await api(`/items/${ref}/link`, { to: l.ref, remove: true }); await again(); })]), "No links yet."),
@@ -253,7 +260,7 @@ function connectorPanel(c) {
       action("All tools", () => toolsDialog(c)), c.state === "on" && action("Disconnect", async () => { await api(`/connectors/${c.id}/stop`, {}); render(); })));
 }
 
-const connectorsPage = async () => [bar("Tool connections"), h("p", {}, "Each tool runs over MCP. Paths for this computer go in connectors.local.json in the app's data folder."), (await api("/connectors")).map(connectorPanel)];
+const connectorsPage = async () => [bar("Tool connections"), h("p", {}, "Each tool runs over MCP. Turn tools on, set their location or connect another one under Add a tool."), (await api("/connectors")).map(connectorPanel)];
 
 function areaPage(title, area, issueAreas, intro) {
   return async () => {
@@ -278,11 +285,11 @@ async function pcbPage() {
 }
 
 async function gcsPage() {
-  const list = await api("/repos");
+  const [list, last] = await Promise.all([api("/repos"), api("/builds")]);
   return [bar("Code repositories", action("Refresh", render)), h("p", {}, "Ground station, certification and platform code. Pull requests and CI need the GitHub CLI (gh), signed in."),
     list.map((r) => h("section", { className: "panel" }, h("h2", {}, r.name), r.note && h("p", {}, r.note),
       r.cloned ? h("p", {}, `Branch ${r.branch || "none"}, ${r.uncommitted ?? "unknown"} uncommitted changes` + (r.ahead_behind ? `, ${r.ahead_behind[0]} ahead and ${r.ahead_behind[1]} behind` : "") + "." + (r.last ? ` Last commit ${r.last.commit}, ${when(r.last.date)}: ${r.last.subject}` : ""))
-        : h("p", { className: "muted" }, `Not on this computer. Clone it to ${r.path}, next to this folder.`),
+        : h("p", { className: "muted" }, `Not on this computer. Clone it to ${r.path}, next to this folder.`), buildButtons(r, last),
       r.ci?.[0] && h("p", {}, `Latest CI run: ${r.ci[0].name}, ${r.ci[0].conclusion || r.ci[0].status}.`),
       r.pull_requests && table(["Open pull request", "Title"], r.pull_requests.map((p) => [`#${p.number}`, h("a", { href: p.url, target: "_blank", rel: "noreferrer" }, p.title)]), "No open pull requests."),
       r.github && h("a", { href: `https://github.com/${r.github}`, target: "_blank", rel: "noreferrer" }, "Open on GitHub")))];
@@ -393,23 +400,24 @@ function signIn() {
 }
 
 const PAGES = {
-  overview: ["Overview", overviewPage], approvals: ["Approvals", approvalsPage],
+  overview: ["Overview", overviewPage], approvals: ["Approvals", approvalsPage], agents: ["AI agents", agentsPage],
   automation: ["Automation", automationPage],
   "#Plan": 0, progress: ["Weekly progress", progressPage], task: ["Tasks"], milestone: ["Milestones"], issue: ["Issues"], decision: ["Decisions"], change: ["Changes"],
-  "#Engineering": 0, pcb: ["PCB design", pcbPage],
+  "#Engineering": 0, system: ["System design", designPage], pcb: ["PCB design", pcbPage],
   cad: ["3D modelling", areaPage("3D modelling", "cad", ["cad"], "Ask Claude to model a part, or run a tool here. Changes to the design wait for approval.")],
   parameter: ["CAD parameters"], mass: ["Weight and balance", weightPage],
   firmware: ["Firmware", areaPage("Firmware", "firmware", ["firmware"], "Work on a copy of the flight model. Changes to safety-critical blocks need a second confirmation.")],
   simulation: ["Simulation and vision", areaPage("Simulation and vision", "simulation", ["simulation"], "Scenes, synthetic data and model training on AWS. Nothing starts without approval. Stop the GPU worker when you finish.")],
-  repos: ["Code repositories", gcsPage],
-  "#Assurance": 0, requirement: ["Requirements"], test: ["Tests"], risk: ["Failure modes"], part: ["Bill of materials"], document: ["Documents"], dgca: ["DGCA certification", dgcaPage], evidence: ["Evidence"], release: ["Releases"], flight: ["Flight log"],
-  "#Production": 0, aircraft: ["Aircraft"], component: ["Serialised components"],
-  "#System": 0, connectors: ["Tool connections", connectorsPage], audit: ["Audit log", auditPage], alerts: ["Alerts", alertsPage], team: ["Team server", teamPage],
+  analyses: ["Analysis", analysisPage], bench: ["Test bench", benchPage],
+  repos: ["Code repositories", gcsPage], load: ["Power loads"], interface: ["Wiring and interfaces"],
+  "#Assurance": 0, requirement: ["Requirements"], test: ["Tests"], risk: ["Failure modes"], part: ["Bill of materials"], document: ["Documents"], dgca: ["DGCA certification", dgcaPage], evidence: ["Evidence"], release: ["Releases"], flight: ["Flight log"], security: ["Software security", securityPage],
+  "#Production": 0, purchasing: ["Purchasing", purchasingPage], production: ["Production", productionPage], aircraft: ["Aircraft"], component: ["Serialised components"], work_instruction: ["Work instructions"], work_order: ["Work orders"], inspection: ["Inspections"], defect: ["Defects"], fleet: ["Fleet and maintenance", fleetPage], maintenance: ["Maintenance records"],
+  "#System": 0, connectors: ["Tool connections", connectorsPage], addtool: ["Add a tool", addToolPage], audit: ["Audit log", auditPage], alerts: ["Alerts", alertsPage], team: ["Team server", teamPage],
 };
 const current = () => PAGES[location.hash.slice(1)] ? location.hash.slice(1) : "overview";
 
 function drawNav() {
-  $("nav").replaceChildren(h("strong", {}, "Aerora"), ...Object.entries(PAGES).filter(([id]) => meta?.admin || !["alerts", "team"].includes(id)).map(([id, p]) => id.startsWith("#") ? h("h2", {}, id.slice(1))
+  $("nav").replaceChildren(h("strong", {}, "Aerora"), ...Object.entries(PAGES).filter(([id]) => meta?.admin || !["alerts", "team", "addtool"].includes(id)).map(([id, p]) => id.startsWith("#") ? h("h2", {}, id.slice(1))
     : h("a", { href: `#${id}`, ...(id === current() ? { "aria-current": "page" } : {}) }, p[0], id === "approvals" && pending > 0 && h("b", { "aria-label": `${pending} waiting` }, String(pending)))),
     meta?.network && h("button", { type: "button", className: "text", style: "padding:10px", onclick: async () => { await api("/sign-out", {}); location.reload(); } }, "Sign out"));
 }

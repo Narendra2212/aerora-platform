@@ -122,7 +122,7 @@ class Firmware:
         if not build.get("success") or not files.get("success"):
             raise RuleError(f"Code generation did not succeed: {build.get('reason') or files.get('status')}")
         return {"generated": True, "regression_evidence": state["last"]["evidence"], "build": build,
-                "next": "Review the code, then build and flash it by hand. This platform never flashes an aircraft."}
+                "next": "Review the code and build it. Add the .elf or .hex file as evidence, then flash it on the bench with flash_board."}
 
     def register(self, wf):
         wf.add("firmware_regression", "read", "Simulate every scenario in config/firmware_regression.json on the current flight model. Changes nothing in the model.", {}, self.regression)

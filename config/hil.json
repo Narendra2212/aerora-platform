@@ -1,0 +1,13 @@
+{
+ "about": "Bench scenarios. Each check needs a limit before it can pass: min, max or min_rate_hz. See docs/BENCH.md.",
+ "scenarios": [
+  {"name": "Heartbeat", "about": "The flight controller answers once a second and stays disarmed.", "duration_s": 10,
+   "checks": [{"message": "HEARTBEAT", "min_rate_hz": 0.8}, {"message": "HEARTBEAT", "field": "base_mode", "max": 127, "label": "Disarmed"}]},
+  {"name": "Level at rest", "about": "The board lies flat and still.", "duration_s": 15,
+   "checks": [{"message": "ATTITUDE", "field": "roll", "min": -0.05, "max": 0.05}, {"message": "ATTITUDE", "field": "pitch", "min": -0.05, "max": 0.05}, {"message": "ATTITUDE", "field": "rollspeed", "min": -0.02, "max": 0.02}]},
+  {"name": "Supply voltage", "about": "The voltage reading matches the bench supply. Set both limits in millivolts.", "duration_s": 10,
+   "checks": [{"message": "SYS_STATUS", "field": "voltage_battery", "min": null, "max": null}]},
+  {"name": "Processor load", "about": "There is spare processor time. The unit is 0.1%.", "duration_s": 20,
+   "checks": [{"message": "SYS_STATUS", "field": "load", "max": 800}]}
+ ]
+}

@@ -17,7 +17,7 @@ import uvicorn
 
 from .api import create_app
 from .hub import Hub, load_connectors
-from .paths import data_dir, find_workspace
+from .paths import data_dir, find_workspace, write_private
 from .seed import seed_if_empty
 from .services import Services
 from .store import Store
@@ -78,12 +78,6 @@ async def _serve(main, sock, team, team_sock):
             await asyncio.wait([side], timeout=10)
 
 
-def write_private(path: Path, text: str):
-    path.unlink(missing_ok=True)
-    with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as f:
-        f.write(text)
-
-
 def _pick_folder() -> str | None:
     from tkinter import Tk, filedialog
     root = Tk()
@@ -125,7 +119,7 @@ def main():
     port, ui, agent_token = sock.getsockname()[1], secrets.token_urlsafe(32), secrets.token_urlsafe(32)
     write_private(data / "agent.json", json.dumps({"port": port, "token": agent_token}))
     hub = Hub(store, load_connectors(workspace, data))
-    services = Services(store, hub)
+    services = Services(store, hub, data)
     app = create_app(store, hub, ui, agent_token, port, services)
     # log_config=None: the packaged window app has no console for uvicorn to write to
     server = uvicorn.Server(uvicorn.Config(app, log_config=None, access_log=False))

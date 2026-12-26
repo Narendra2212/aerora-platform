@@ -1,0 +1,7 @@
+{
+ "about": "Prices from suppliers are turned into rupees with these rates. Set each rate and the date you took it from.",
+ "rates_to_inr": {"INR": 1, "USD": null, "EUR": null, "GBP": null},
+ "rates_date": null,
+ "landed_cost_factor": 1,
+ "max_rate_age_days": 30
+}

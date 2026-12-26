@@ -44,7 +44,45 @@ The originals stay in `reports/repair`. A clean check does not prove that the ci
 
 The limits in this example are not a recommendation. A run changes nothing in the model. A scenario fails if the model does not use the variable, a signal is missing, or a value is not a number.
 
-**Generate code** works only when all scenarios passed for exactly the current model and scenario file. Aerora never flashes an aircraft.
+**Generate code** works only when all scenarios passed for exactly the current model and scenario file. To put it on a board, build it and use **Test bench**. See [BENCH.md](BENCH.md).
+
+## AI agents
+
+Six agents work inside Aerora: board, firmware, CAD, test, certification and planning. Give one a job on the **AI agents** page. It reads records, files that Git tracks and the tools of its own area, then prepares work.
+
+- It may add and edit draft records. Any tool call that changes something waits under **Approvals**. An agent can never approve, sign or release.
+- After you decide, choose **Continue**, and it goes on with the result.
+- It stops before the limit for one job or for the month. The limit is checked before each answer, against the highest price that answer can have. An answer that was cut off counts at that price.
+- Some requests are declined by a safety check at Claude. Then another Claude model answers automatically, at its own price.
+
+The records and results that an agent reads are sent to Anthropic. The roles, model and prices are in `config/agents.json`. Correct the prices there if they change. The limit is only as right as those prices, so also set a limit in the Claude Console.
+
+## Builds of the ground station
+
+**Code repositories** has buttons to build and test each repository with the commands in `config/repos.json`. The log is kept as evidence with the exact commit. A failure opens an issue, and the next good build marks it fixed. The build runs that repository's code on your computer, so it waits for your approval.
+
+A local build of the ground station needs Visual Studio 2022 with C++, CMake 3.25 or later, Ninja, GStreamer and Qt 6 with `QT_ROOT_DIR` set. **Test on GitHub** needs none of these. It starts the repository's own workflow.
+
+## Purchasing
+
+1. Set `rates_to_inr` and `rates_date` in `config/purchasing.json`. Without a rate, a price in dollars is shown but not turned into rupees.
+2. **Update prices** asks DigiKey and Mouser for every part that has a part number and manufacturer. LCSC is not connected.
+3. Tick the parts to buy and draft an order. Approve it, make the document and send it yourself. Aerora never orders or pays.
+4. Book the goods in when they arrive. Each line gets an incoming inspection. Only accepted pieces become stock, and rejected ones open a defect.
+
+An approved part keeps its approved cost. The live offer is shown next to it.
+
+## Production and fleet
+
+Write a **work instruction** with numbered steps and approve it. A work order copies its steps, so a later revision never changes work in progress. `[second person]` in a step means that someone other than the person who signed the step before must sign. `[measure]` means that a value and a calibrated instrument are needed. People sign with their own account, so a second person needs one on the Team server page.
+
+Flight hours and battery cycles come from the flight log. Once a day Aerora opens the maintenance that is due under `config/maintenance.json`. An aircraft with open defects, work orders or maintenance cannot be released.
+
+## Software security
+
+- **Make component lists** writes a CycloneDX file for the app and each linked repository, with the licences that it finds. Licences such as GPL are marked for review. This is a list, not legal advice.
+- **Check for vulnerabilities** sends package names and versions to osv.dev. Names that contain "aerora" are left out. Code that is not in a package index is not checked, and the page says how much that is.
+- **Sign** records the checksums of a release's files with a key in the app's data folder. Copy `release-signing.key` to a safe offline place: without it, old releases can no longer be checked here. Anyone with the file can sign as you.
 
 ## Vision pipeline
 

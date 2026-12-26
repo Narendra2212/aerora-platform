@@ -1,6 +1,100 @@
 [
-  {"name": "Aerora Platform", "path": ".", "area": "platform"},
-  {"name": "Aerora NabhNavic GCS", "path": "../aerora-nabhnavic-gcs", "github": "Narendra2212/aerora-nabhnavic-gcs", "area": "gcs",
-   "note": "Built on QGroundControl (Apache-2.0 or GPL-3.0). Confirm the licence terms before you distribute it."},
-  {"name": "DGCA certification", "path": "../Aerora_dynamics_DGCA_drone_certification", "github": "Narendra2212/Aerora_dynamics_DGCA_drone_certification", "area": "certification"}
+ {
+  "name": "Aerora Platform",
+  "path": ".",
+  "area": "platform",
+  "commands": {
+   "test": {
+    "label": "Run the platform tests",
+    "steps": [
+     [
+      "${python}",
+      "-m",
+      "pytest",
+      "-q"
+     ]
+    ],
+    "timeout_min": 20
+   }
+  }
+ },
+ {
+  "name": "Aerora NabhNavic GCS",
+  "path": "../aerora-nabhnavic-gcs",
+  "github": "Narendra2212/aerora-nabhnavic-gcs",
+  "area": "gcs",
+  "note": "Built on QGroundControl (Apache-2.0 or GPL-3.0). Confirm the licence terms before you distribute it. A local build needs Visual Studio 2022, CMake, Ninja and Qt, with QT_ROOT_DIR set.",
+  "commands": {
+   "test": {
+    "label": "Build and test on this computer",
+    "platform": "win32",
+    "msvc": true,
+    "timeout_min": 180,
+    "env": {
+     "QT_FORCE_STDERR_LOGGING": "1"
+    },
+    "steps": [
+     [
+      "cmake",
+      "--preset",
+      "Aerora-Windows-debug"
+     ],
+     [
+      "cmake",
+      "--build",
+      "--preset",
+      "Aerora-Windows-debug"
+     ],
+     [
+      "ctest",
+      "--preset",
+      "Aerora-Windows-debug",
+      "-R",
+      "^Aerora",
+      "--no-tests=error",
+      "--output-on-failure"
+     ]
+    ]
+   },
+   "package": {
+    "label": "Build the installer",
+    "platform": "win32",
+    "msvc": true,
+    "timeout_min": 240,
+    "steps": [
+     [
+      "cmake",
+      "--preset",
+      "Aerora-Windows"
+     ],
+     [
+      "cmake",
+      "--build",
+      "--preset",
+      "Aerora-Windows"
+     ]
+    ]
+   },
+   "ci": {
+    "label": "Test on GitHub",
+    "timeout_min": 5,
+    "steps": [
+     [
+      "gh",
+      "workflow",
+      "run",
+      "aerora-windows.yml",
+      "--repo",
+      "Narendra2212/aerora-nabhnavic-gcs"
+     ]
+    ]
+   }
+  }
+ },
+ {
+  "name": "DGCA certification",
+  "path": "../Aerora_dynamics_DGCA_drone_certification",
+  "github": "Narendra2212/Aerora_dynamics_DGCA_drone_certification",
+  "area": "certification"
+ }
 ]
