@@ -154,7 +154,10 @@ What it does, every 5 minutes on the worker:
 ## Part 3 — Phase 2 Step 1 (the gate for everything else)
 
 v0.3 ships a clean Step 1 implementation (`simulation/isaac/scripts/phase2_step1_sensorized_v2.py`, task `step1`).
-It flattens the immutable Phase 1 checkpoint (read-only), keeps every Phase 1 prim, adds the LiDAR prim under
+It uses the corrected scene `simulation/isaac/scenes/adp24_phase1_r2/` from the release, checked by sha256
+(`ABORTED_SCENE_CHECKSUM` if it was changed). To change the scene, edit `tools/phase1/make_scene_r2.py` and run it.
+The S3 baseline is never modified.
+It flattens that scene (read-only), keeps every Phase 1 prim, adds the LiDAR prim under
 `/World/AD_P24/Sensors`, semantic labels and typed state/surface metadata, renders RGB + depth with Isaac RTX
 and writes analytic LiDAR scans. The patched worker script is left untouched.
 - Claude Code: `Run step1 and report every CHECK line, RGB_BACKEND and ADP24_TASK_STATUS.`

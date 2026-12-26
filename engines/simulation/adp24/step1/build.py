@@ -41,6 +41,7 @@ LABEL_RULES = [
     (r"^/World/AD_P24/Motor_\d+$", "adp24_motor"),
     (r"^/World/AD_P24$", "adp24_vehicle"),
     (r"^/World/IndustrialWall$", "wall_concrete"),
+    (r"^/World/IndustrialWall_PaintedArea$", "wall_painted"),        # scene r2 (F31)
     (r"^/World/Ground$", "ground"),
 ]
 FALLBACK_LABEL = "structure"     # any other visible Gprim outside the vehicle

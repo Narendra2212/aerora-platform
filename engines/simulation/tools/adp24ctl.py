@@ -320,7 +320,7 @@ def build_release(out_dir=None) -> dict:
     for f in _iter_release_files():
         rel = f.relative_to(REPO).as_posix()
         data = f.read_bytes()
-        if f.suffix in (".sh", ".py", ".yaml", ".yml", ".sdf", ".xml", ".json", ".cfg", ".txt", ".md", ".launch.py"):
+        if f.suffix in (".sh", ".py", ".yaml", ".yml", ".sdf", ".xml", ".json", ".cfg", ".txt", ".md", ".launch.py", ".usda"):
             data = data.replace(b"\r\n", b"\n")       # worker scripts must have LF endings
         files.append((rel, data))
         manifest.append({"path": rel, "sha256": hashlib.sha256(data).hexdigest(), "bytes": len(data)})

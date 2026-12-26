@@ -43,6 +43,9 @@ export ADP24_PERSIST="$PERSIST" ADP24_BASE="$BASE"
 AUTOSTOP_DIR="${ADP24_AUTOSTOP_DIR:-/opt/adp24/autostop}"
 P1_ID="adp24_phase1_20260930_095714"
 P1_DIR="$BASE/isaac-cache/runs/$P1_ID"
+# Step 1 uses the corrected scene shipped in this release (F31); the S3 baseline above stays untouched
+SCENE_ID="adp24_phase1_r2"
+SCENE_REL="simulation/isaac/scenes/$SCENE_ID/adp24_phase1.usda"
 PERSIST_ITEMS="isaac-sim workspace isaac-cache evidence"
 RUN="$RUNS/$RUN_ID"
 LOG="$RUN/task.log"
@@ -343,10 +346,16 @@ step1)
     # Publishes to simulation/phase2/step1/<RUN_ID>/ ONLY if the validator exit code, its stdout and its
     # validation_report.json all say PASS AND the RGB/depth came from Isaac RTX (not the test pattern).
     SCRIPT="$RELEASE/simulation/isaac/scripts/phase2_step1_sensorized_v2.py"
-    P1="$P1_DIR/adp24_phase1.usda"
-    if [ ! -x "$ISAAC/python.sh" ] || [ ! -f "$P1" ]; then
-        STATUS="ABORTED_NEEDS_RESTORE"; echo "Isaac Sim or the Phase 1 baseline is missing: run restore_isaac first"; exit 4
+    P1="$RELEASE/$SCENE_REL"
+    if [ ! -x "$ISAAC/python.sh" ]; then
+        STATUS="ABORTED_NEEDS_RESTORE"; echo "Isaac Sim is missing: run restore_isaac first"; exit 4
     fi
+    WANT="$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['sha256'])" "$(dirname "$P1")/manifest.json" 2>/dev/null)"
+    GOT="$(sha256sum "$P1" 2>/dev/null | cut -d' ' -f1)"
+    if [ -z "$WANT" ] || [ "$WANT" != "$GOT" ]; then
+        STATUS="ABORTED_SCENE_CHECKSUM"; echo "scene $SCENE_ID: want ${WANT:-MISSING} got ${GOT:-MISSING}"; exit 4
+    fi
+    echo "SCENE=$SCENE_ID SHA256=$GOT"
     BACKEND="${RGB_BACKEND:-isaac}"
     case "$BACKEND" in isaac|test_pattern) ;; *) STATUS="ABORTED_BAD_ARG"; exit 2 ;; esac
     PASS_S3="$S3/simulation/phase2/step1/$RUN_ID"; FAIL_S3="$S3/reports/phase2_step1/$RUN_ID"
@@ -354,7 +363,7 @@ step1)
     OUT="$RUN/step1"; RLOG="$RUN/step1_run.log"; VAL="$RUN/validation"
     NR=""; grep -q -- '--no-ros-env' "$ISAAC/python.sh" "$ISAAC/setup_python_env.sh" 2>/dev/null && NR="--no-ros-env"
     RUN_START=$(date +%s)
-    ( cd "$RELEASE" && timeout "${STEP1_TIMEOUT_S:-2400}" "$ISAAC/python.sh" $NR "$SCRIPT" --phase1 "$P1" --out "$OUT" \
+    ( cd "$RELEASE" && timeout "${STEP1_TIMEOUT_S:-2400}" "$ISAAC/python.sh" $NR "$SCRIPT" --phase1 "$P1" --phase1-run-id "$SCENE_ID" --out "$OUT" \
         --run-id "$RUN_ID" --frames "${FRAMES:-3}" --rgb-backend "$BACKEND" ) > "$RLOG" 2>&1
     echo "STEP1_RC=$? (informational only)"
     echo "STEP1_SECONDS=$(( $(date +%s) - RUN_START ))"
@@ -362,7 +371,8 @@ step1)
     py_isaac "$RELEASE/tools/phase2/validate_phase2_step1.py" --run-dir "$OUT" --usd "$OUT/phase2_step1_sensorized.usda" \
         --log "$RLOG" --out-dir "$VAL" --run-id "$RUN_ID" --script "$SCRIPT" --git-commit "$ADP24_GIT_COMMIT" \
         --isaac-root "$ISAAC" --run-start "$RUN_START" --config "$RELEASE/configs/phase2/sensors.yaml" \
-        --config "$RELEASE/configs/phase2/environment.yaml" > "$RUN/validator_stdout.txt" 2>&1
+        --config "$RELEASE/configs/phase2/environment.yaml" --phase1-run-id "$SCENE_ID" \
+        --phase1-s3 "release:$ADP24_GIT_COMMIT/$SCENE_REL#sha256=$GOT" > "$RUN/validator_stdout.txt" 2>&1
     VRC=$?
     grep -E '^(VALIDATION_|CHECK )' "$RUN/validator_stdout.txt"
     V_OUT="$(grep -m1 '^VALIDATION_STATUS=' "$RUN/validator_stdout.txt" | cut -d= -f2)"
@@ -374,6 +384,7 @@ step1)
         aws s3 cp "$VAL" "$PASS_S3/validation/" --recursive --only-show-errors || exit 5
         aws s3 cp "$VAL/run_manifest.json" "$PASS_S3/manifest.json" --only-show-errors || exit 5
         aws s3 cp "$SCRIPT" "$PASS_S3/source/phase2_step1_sensorized_v2.py" --only-show-errors || exit 5
+        aws s3 cp "$P1" "$PASS_S3/source/$SCENE_ID.usda" --only-show-errors || exit 5
         aws s3 cp "$RLOG" "$PASS_S3/logs/run.log" --only-show-errors || exit 5
         N_LOCAL=$(find "$OUT" -type f | wc -l); N_S3=$(aws s3 ls "$PASS_S3/artifact/" --recursive | wc -l)
         echo "ARTIFACT_FILES_LOCAL=$N_LOCAL ARTIFACT_FILES_S3=$N_S3"

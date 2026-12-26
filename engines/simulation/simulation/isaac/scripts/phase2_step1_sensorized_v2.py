@@ -2,10 +2,10 @@
 """AD-P24 Phase 2 Step 1 (v2) - sensorized vehicle + RGB / depth / LiDAR + semantic / state / surface metadata.
 
 Clean re-implementation (replaces the patched worker script phase2_step1_sensorized.py, which is
-left untouched on the worker). Built from the immutable Phase 1 checkpoint, read-only.
+left untouched on the worker). Built from the Phase 1 scene (r2), read-only.
 
     isaac-sim/python.sh --no-ros-env simulation/isaac/scripts/phase2_step1_sensorized_v2.py \
-        --phase1 <isaac-cache>/runs/adp24_phase1_20260930_095714/adp24_phase1.usda \
+        --phase1 simulation/isaac/scenes/adp24_phase1_r2/adp24_phase1.usda \
         --out <run_dir> --run-id <id> [--frames 3]
 
 Writes into --out:
@@ -31,12 +31,13 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO))
 
-PHASE1_RUN_ID = "adp24_phase1_20260930_095714"
+PHASE1_RUN_ID = "adp24_phase1_r2"     # corrected scene shipped in the release (F31)
 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--phase1", required=True)
+    ap.add_argument("--phase1-run-id", default=PHASE1_RUN_ID, help="scene id recorded in the metadata")
     ap.add_argument("--out", required=True)
     ap.add_argument("--run-id", required=True)
     ap.add_argument("--frames", type=int, default=3)
@@ -83,7 +84,7 @@ def run(a) -> int:
     from adp24.step1 import build
 
     usd = out / "phase2_step1_sensorized.usda"
-    b = build.build(a.phase1, str(usd), sensors, mounts, a.run_id, PHASE1_RUN_ID, W, H)
+    b = build.build(a.phase1, str(usd), sensors, mounts, a.run_id, a.phase1_run_id, W, H)
     stage, rec = b["stage"], b["record"]
     cam = build.camera_model(stage, W, H)
     print("STEP1_USD=%s PRIMS=%d LABELS=%d" % (usd, rec["prim_count"], len(rec["semantic_labels"])))
@@ -131,7 +132,7 @@ def run(a) -> int:
         "project": "aerora-adp24-ai", "aircraft": "AD-P24", "usd_vehicle_prim": build.VEHICLE,
         "phase": "phase2_step1_sensorized", "implementation": "phase2_step1_sensorized_v2.py",
         "run_id": a.run_id, "created_epoch": t0, "seconds": round(time.time() - t0, 1),
-        "lineage": {"phase1_run_id": PHASE1_RUN_ID, "phase1_usda": rec["phase1_usda"],
+        "lineage": {"phase1_run_id": a.phase1_run_id, "phase1_usda": rec["phase1_usda"],
                     "phase1_sha256": rec["phase1_sha256"], "phase1_prim_count": rec["phase1_prim_count"],
                     "method": "flattened read-only copy; baseline file not modified"},
         "changes_vs_phase1": rec["changes"], "camera_adjustment": rec["camera_adjustment"],

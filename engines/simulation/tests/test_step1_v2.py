@@ -89,6 +89,59 @@ def test_script_offline_passes_validator_and_is_marked_unpublishable(tmp_path):
     assert rep["status"] == "PASS" and not rep["blocking_failures"]
 
 
+R2 = REPO / "simulation/isaac/scenes/adp24_phase1_r2"
+
+
+def test_scene_r2_matches_its_generator_and_manifest():
+    r = subprocess.run([sys.executable, str(REPO / "tools/phase1/make_scene_r2.py"), "--check"],
+                       capture_output=True, text=True, timeout=300)
+    assert r.returncode == 0, r.stdout + r.stderr                 # also proves the baseline is unchanged
+    m = json.loads((R2 / "manifest.json").read_text())
+    data = (R2 / "adp24_phase1.usda").read_bytes().replace(b"\r\n", b"\n")
+    assert m["sha256"] == hashlib.sha256(data).hexdigest() and m["gpu_verified"] is False
+
+
+def test_scene_r2_geometry_is_where_it_should_be(tmp_path):
+    """F31: the baseline had the drone inside the ground, a floating wall, and the tank in the body."""
+    from pxr import Usd, UsdGeom
+    st = Usd.Stage.Open(str(R2 / "adp24_phase1.usda"))
+    cache = UsdGeom.BBoxCache(Usd.TimeCode.Default(), [UsdGeom.Tokens.default_])
+
+    def box(p):
+        r = cache.ComputeWorldBound(st.GetPrimAtPath("/World/" + p)).ComputeAlignedRange()
+        return np.array(r.GetMin()), np.array(r.GetMax())
+
+    g, w, v = box("Ground"), box("IndustrialWall"), box("AD_P24")
+    assert np.allclose(g, [[-15, -15, -0.1], [15, 15, 0]], atol=1e-6)
+    assert np.allclose(w, [[-0.1, -4, 0], [0.1, 4, 5]], atol=1e-6)
+    assert v[0][2] > 1.0 and v[1][0] < w[0][0] - 1.5              # above the ground, clear of the wall
+    assert np.isclose(box("AD_P24/PaintTank")[1][2], box("AD_P24/Body")[0][2])   # tank hangs under the body
+
+
+def test_scene_r2_gives_the_sensors_something_to_see(tmp_path):
+    from pxr import Usd
+    from adp24.step1 import build
+    sensors, mounts = _cfgs()
+    b = build.build(str(R2 / "adp24_phase1.usda"), str(tmp_path / "out.usda"), sensors, mounts, "r", "p", 1280, 720)
+    st = Usd.Stage.Open(str(tmp_path / "out.usda"))
+    scan = build.lidar_scan(st, sensors["lidar"], rng=None)
+    assert scan["returns"] > 5000
+    assert set(scan["hit_prims"]) == {"/World/Ground", "/World/IndustrialWall", build.WALL + "_PaintedArea"}
+    cam = build.camera_model(st, 1280, 720)
+    hfov = 2 * np.degrees(np.arctan(640 / cam["fx"]))
+    assert abs(hfov - sensors["camera"]["hfov_deg"]) < 0.01
+    z, _, hits, boxes = build.analytic_camera_depth(st, cam, step=8)
+    assert (z > 0).all() and abs(np.median(z) - 2.62) < 0.02      # 3.0 m minus the 0.38 m camera mount
+    seen = [boxes[i].path for i in hits.idx]
+    for p in (build.WALL, build.WALL + "_PaintedArea"):           # both colours fill part of the picture
+        assert seen.count(p) > 0.2 * len(seen)
+    left = np.array([p.endswith("_PaintedArea") for p in seen]).reshape(z.shape)
+    assert left[:, 0].all() and not left[:, -1].any()             # drone's left is the picture's left: not mirrored
+    assert b["record"]["semantic_labels"][build.WALL + "_PaintedArea"] == "wall_painted"
+    assert abs(b["record"]["surface"]["standoff_m"] - 3.0) < 1e-6
+    assert b["record"]["surface"]["camera_incidence_deg"] < 0.01
+
+
 def test_script_refuses_missing_phase1_camera(tmp_path):
     from pxr import Usd
     p1 = phase1_like.make(tmp_path / "p1.usda")

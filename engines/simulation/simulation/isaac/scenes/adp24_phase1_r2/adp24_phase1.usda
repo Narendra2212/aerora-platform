@@ -1,0 +1,246 @@
+#usda 1.0
+(
+    customLayerData = {
+        string adp24_derived_from = "adp24_phase1_20260930_095714"
+        string adp24_scene_id = "adp24_phase1_r2"
+    }
+    defaultPrim = "/World/AD_P24"
+    metersPerUnit = 1
+    upAxis = "Z"
+)
+
+def Xform "World"
+{
+    def PhysicsScene "PhysicsScene"
+    {
+        vector3f physics:gravityDirection = (0, 0, -1)
+        float physics:gravityMagnitude = 9.80665
+    }
+
+    def Cube "Ground"
+    {
+        color3f[] primvars:displayColor = [(0.18, 0.18, 0.18)]
+        double size = 1
+        float3 xformOp:scale = (30, 30, 0.1)
+        double3 xformOp:translate = (0, 0, -0.05)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Cube "IndustrialWall"
+    {
+        color3f[] primvars:displayColor = [(0.55, 0.55, 0.55)]
+        double size = 1
+        float3 xformOp:scale = (0.2, 8, 5)
+        double3 xformOp:translate = (0, 0, 2.5)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+
+    def Xform "AD_P24" (
+        customData = {
+            string aircraft = "AD-P24"
+            double mtow_kg = 24
+            double paint_tank_l = 6
+            int rotor_count = 6
+            double static_thrust_target_kgf_total = 60
+            string usd_prim_name = "AD_P24"
+        }
+    )
+    {
+        double3 xformOp:translate = (-3.1, 0, 3)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Cube "Body"
+        {
+            color3f[] primvars:displayColor = [(0.12, 0.12, 0.14)]
+            double size = 1
+            float3 xformOp:scale = (0.7, 0.7, 0.22)
+            uniform token[] xformOpOrder = ["xformOp:scale"]
+        }
+
+        def Cylinder "Motor_1"
+        {
+            double height = 0.1
+            double radius = 0.055
+            double3 xformOp:translate = (0.72, 0, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def Cylinder "Propeller_1"
+        {
+            double height = 0.015
+            double radius = 0.25
+            double3 xformOp:translate = (0.72, 0, 0.07)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def Cylinder "Motor_2"
+        {
+            double height = 0.1
+            double radius = 0.055
+            double3 xformOp:translate = (0.36000000000000004, 0.6235382907247957, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def Cylinder "Propeller_2"
+        {
+            double height = 0.015
+            double radius = 0.25
+            double3 xformOp:translate = (0.36000000000000004, 0.6235382907247957, 0.07)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def Cylinder "Motor_3"
+        {
+            double height = 0.1
+            double radius = 0.055
+            double3 xformOp:translate = (-0.3599999999999998, 0.6235382907247958, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def Cylinder "Propeller_3"
+        {
+            double height = 0.015
+            double radius = 0.25
+            double3 xformOp:translate = (-0.3599999999999998, 0.6235382907247958, 0.07)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def Cylinder "Motor_4"
+        {
+            double height = 0.1
+            double radius = 0.055
+            double3 xformOp:translate = (-0.72, 8.817456953860943e-17, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def Cylinder "Propeller_4"
+        {
+            double height = 0.015
+            double radius = 0.25
+            double3 xformOp:translate = (-0.72, 8.817456953860943e-17, 0.07)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def Cylinder "Motor_5"
+        {
+            double height = 0.1
+            double radius = 0.055
+            double3 xformOp:translate = (-0.3600000000000003, -0.6235382907247956, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def Cylinder "Propeller_5"
+        {
+            double height = 0.015
+            double radius = 0.25
+            double3 xformOp:translate = (-0.3600000000000003, -0.6235382907247956, 0.07)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def Cylinder "Motor_6"
+        {
+            double height = 0.1
+            double radius = 0.055
+            double3 xformOp:translate = (0.36000000000000004, -0.6235382907247957, 0)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def Cylinder "Propeller_6"
+        {
+            double height = 0.015
+            double radius = 0.25
+            double3 xformOp:translate = (0.36000000000000004, -0.6235382907247957, 0.07)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def Cube "PaintTank" (
+            customData = {
+                double capacity_l = 6
+            }
+        )
+        {
+            double size = 1
+            float3 xformOp:scale = (0.36, 0.24, 0.24)
+            double3 xformOp:translate = (0, 0, -0.23)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "PaintChannel_1"
+        {
+            double size = 1
+            float3 xformOp:scale = (0.12, 0.05, 0.05)
+            double3 xformOp:translate = (0, -0.08, -0.38)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cube "PaintChannel_2"
+        {
+            double size = 1
+            float3 xformOp:scale = (0.12, 0.05, 0.05)
+            double3 xformOp:translate = (0, 0.08, -0.38)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+        }
+
+        def Cylinder "Nozzle"
+        {
+            double height = 0.1
+            double radius = 0.015
+            double3 xformOp:translate = (0, 0, -0.48)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def Cylinder "LandingGear_1"
+        {
+            double height = 0.45
+            double radius = 0.018
+            double3 xformOp:translate = (-0.28, -0.28, -0.34)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def Cylinder "LandingGear_2"
+        {
+            double height = 0.45
+            double radius = 0.018
+            double3 xformOp:translate = (0.28, -0.28, -0.34)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def Cylinder "LandingGear_3"
+        {
+            double height = 0.45
+            double radius = 0.018
+            double3 xformOp:translate = (-0.28, 0.28, -0.34)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def Cylinder "LandingGear_4"
+        {
+            double height = 0.45
+            double radius = 0.018
+            double3 xformOp:translate = (0.28, 0.28, -0.34)
+            uniform token[] xformOpOrder = ["xformOp:translate"]
+        }
+
+        def Xform "Sensors"
+        {
+            def Camera "RGBCamera"
+            {
+                float focalLength = 15.1314
+                float horizontalAperture = 20.955
+                float3 xformOp:rotateXYZ = (90, 0, -90)
+                double3 xformOp:translate = (0.38, 0, -0.05)
+                uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ"]
+            }
+        }
+    }
+
+    def Cube "IndustrialWall_PaintedArea"
+    {
+        color3f[] primvars:displayColor = [(0.1, 0.3, 0.55)]
+        double size = 1
+        float3 xformOp:scale = (0.01, 3.9, 4.9)
+        double3 xformOp:translate = (-0.1, 1.95, 2.45)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:scale"]
+    }
+}
+

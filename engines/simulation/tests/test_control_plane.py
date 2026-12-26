@@ -218,20 +218,13 @@ def test_mcp_run_task_defaults_to_detached_even_when_cli_doesnt(mock_aws, run_ct
     assert body["detached"] is True and body["state"] == "DETACHED"                     # MCP: detached
 
 
-def _phase1_like(bucket):
-    sys.path.insert(0, str(REPO / "tests" / "fixtures"))
-    import phase1_like
-    p1 = bucket / "simulation/phase1/adp24_phase1_20260930_095714"
-    (p1 / "adp24_phase1.usda").unlink()
-    phase1_like.make(p1 / "adp24_phase1.usda")
-
-
 def test_step1_v2_validates_but_never_publishes_test_pattern(mock_aws, run_ctl):
     """Full step1 task on the mock worker. The test-pattern backend passes the validator but must NOT
     publish (only Isaac RTX output may become the validated Step 1 artifact)."""
     env, b = mock_aws["env"], mock_aws["bucket"]
-    _phase1_like(b)
-    rc, out = run_ctl(env, "run", "step1")                         # Phase 1 baseline not restored yet
+    baseline = b / "simulation/phase1/adp24_phase1_20260930_095714/adp24_phase1.usda"
+    before = baseline.read_bytes()
+    rc, out = run_ctl(dict(env, ADP24_ISAAC=str(mock_aws["root"] / "none")), "run", "step1")   # no Isaac Sim
     assert out["ADP24_TASK_STATUS"] == "ABORTED_NEEDS_RESTORE"
     (mock_aws["root"] / "worker" / "workspace").mkdir(parents=True)
     rc, out = run_ctl(env, "run", "restore_isaac")
@@ -240,6 +233,10 @@ def test_step1_v2_validates_but_never_publishes_test_pattern(mock_aws, run_ctl):
     assert out["ADP24_TASK_STATUS"] == "FAIL_NOT_PUBLISHABLE_BACKEND", out
     log = (REPO / "reports/tasks" / out["run_id"] / "task.log").read_text()
     assert "VALIDATION_STATUS_STDOUT=PASS VALIDATION_STATUS_REPORT=PASS RGB_BACKEND=test_pattern_NOT_FOR_PUBLICATION" in log
+    assert "SCENE=adp24_phase1_r2 SHA256=" in log                  # the corrected scene, from the release
+    lineage = json.loads((b / "reports/phase2_step1" / out["run_id"] / "validation/run_manifest.json").read_text())["lineage"]
+    assert lineage["phase1_baseline_run_id"] == "adp24_phase1_r2" and "#sha256=" in lineage["phase1_baseline_s3"]
+    assert baseline.read_bytes() == before
     assert not (b / "simulation/phase2/step1").exists()
     assert (b / "reports/phase2_step1" / out["run_id"] / "validation/validation_report.json").is_file()
     rc, out = run_ctl(env, "gate")
@@ -247,6 +244,17 @@ def test_step1_v2_validates_but_never_publishes_test_pattern(mock_aws, run_ctl):
     rc, out = run_ctl(env, "run", "step1", "RGB_BACKEND=isaac")      # mock has no isaacsim -> honest FAIL
     assert out["ADP24_TASK_STATUS"] == "FAIL_VALIDATION"
     assert not (b / "simulation/phase2/step1").exists()
+
+
+def test_step1_refuses_a_changed_scene(mock_aws, run_ctl):
+    env, root = mock_aws["env"], mock_aws["root"]
+    run_ctl(env, "run", "worker_inventory")                         # puts a release on the mock worker
+    rel = next(p for p in (root / "worker" / "releases").iterdir() if (p / "RELEASE_ID").is_file())
+    scene = rel / "simulation/isaac/scenes/adp24_phase1_r2/adp24_phase1.usda"
+    scene.write_text(scene.read_text() + "\n")
+    r = subprocess.run(["bash", "remote/adp24_task.sh", "step1", "adp24_step1_20260101_000000"], cwd=str(rel),
+                       env=env, capture_output=True, text=True, timeout=300)
+    assert "ADP24_TASK_STATUS=ABORTED_SCENE_CHECKSUM" in r.stdout, r.stdout + r.stderr
 
 
 def test_persist_isaac_survives_stop(mock_aws, run_ctl):

@@ -30,4 +30,4 @@
 2. Settle the aircraft baseline (24 kg or 25 kg).
 3. Add the fault inputs to the flight model, starting with the barometer.
 4. Set the limits in `config/bench.json` and `config/hil.json`, then flash one board without propellers.
-5. Run the first Isaac Sim sensor check again. The last one failed.
+5. Run the Isaac Sim sensor check again on the GPU worker. The last one failed because of the scene, which is now corrected.

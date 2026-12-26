@@ -21,6 +21,12 @@ jobs:
       - run: python -m pytest -q engines/kicad
       - run: python -m pytest -q --ignore=next --ignore=test_real_matlab.py
         working-directory: engines/matlab
+      - name: Isaac Sim scene and sensor geometry
+        if: runner.os == 'Linux'
+        run: |
+          pip install usd-core==26.11 numpy pyyaml pillow
+          python -m pytest -q tests/test_step1_v2.py
+        working-directory: engines/simulation
   windows-app:
     needs: test
     runs-on: windows-latest

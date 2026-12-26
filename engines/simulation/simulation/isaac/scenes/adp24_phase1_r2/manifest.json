@@ -1,0 +1,23 @@
+{
+  "scene_id": "adp24_phase1_r2",
+  "sha256": "b0f98c4bcd52619bef81f0176efc65735fb1f8524b2d3d8e6ff629b4718537da",
+  "artifact_size_bytes": 7750,
+  "derived_from": {
+    "run_id": "adp24_phase1_20260930_095714",
+    "sha256": "4a21661167715d25a14cbd60ca4cc7ed82fc59ad755d68907bc45bf7ef903dc3"
+  },
+  "generator": "tools/phase1/make_scene_r2.py",
+  "finding": "F31",
+  "assumptions": {
+    "distance_to_wall_m": 3.0,
+    "camera_mount": [
+      0.38,
+      0.0,
+      -0.05
+    ],
+    "camera_hfov_deg": 69.4,
+    "painted_area": "illustrative"
+  },
+  "gpu_verified": false,
+  "release_status": "simulation_artifact_only"
+}
