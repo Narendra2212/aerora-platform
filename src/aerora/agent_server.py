@@ -203,7 +203,7 @@ def import_part_prices(path: str) -> str:
 
 @server.tool()
 def import_flight_log(path: str, tests: list[str] | None = None, flight: str = "") -> str:
-    """Analyse a .csv, .tlog or .ulg flight log in the workspace. Records the flight, evidence and issues, and links the given tests."""
+    """Analyse a .csv, .tlog, .bin (ArduPilot) or .ulg (PX4) flight log in the workspace. Records the flight, evidence and issues, and links the given tests."""
     return _call("POST", "/flights/import", {"path": path, "tests": tests or [], "flight": flight})
 
 

@@ -1,4 +1,4 @@
-"""Flight log import: CSV, MAVLink telemetry (.tlog) and PX4 (.ulg). Finds problems and records them."""
+"""Flight log import: CSV, MAVLink telemetry (.tlog), ArduPilot (.bin) and PX4 (.ulg). Finds problems and records them."""
 from __future__ import annotations
 
 import bisect
@@ -114,7 +114,80 @@ def read_ulog(path: Path, cfg) -> dict:
     return out
 
 
-READERS = {".csv": read_csv, ".tlog": read_tlog, ".ulg": read_ulog}
+MOTOR_FUNCTIONS = {*range(33, 41), *range(82, 86)}  # SERVOn_FUNCTION values for motors 1 to 12
+
+
+def read_dataflash(path: Path, cfg) -> dict:
+    """An ArduPilot log from the flight controller's own memory."""
+    os.environ.setdefault("MAVLINK_DIALECT", "ardupilotmega")
+    from pymavlink.DFReader import DFReader_binary
+    out, params, outputs, arming = {}, {}, [], []
+
+    def first(m, *names):
+        """The names of fields differ between ArduPilot versions."""
+        return next((v for n in names if (v := getattr(m, n, None)) is not None), None)
+
+    log = DFReader_binary(str(path))
+    try:
+        kinds = ["PARM", "ARM", "ATT", "BAT", "CURR", "GPS", "POS", "CTUN", "BARO", "VIBE", "RCOU"]
+        while (m := log.recv_match(type=kinds)) is not None:
+            kind, us = m.get_type(), first(m, "TimeUS")
+            if kind == "PARM":
+                params[m.Name] = m.Value
+                continue
+            if us is None or first(m, "Inst", "Instance", "I", "IMU"):
+                continue  # only the first battery, GPS and motion sensor, so that two sources are never mixed
+            t = us / 1e6
+
+            def put(name, value, t=t):
+                if value is not None:
+                    out.setdefault(name, []).append((t, float(value)))
+            put("_time", 0)
+            if kind == "ARM":
+                arming.append((t, bool(m.ArmState)))
+            elif kind == "ATT":
+                for name, field in (("roll_deg", "Roll"), ("pitch_deg", "Pitch"), ("roll_target_deg", "DesRoll"), ("pitch_target_deg", "DesPitch")):
+                    put(name, first(m, field))
+            elif kind in ("BAT", "CURR"):
+                put("battery_v", first(m, "Volt"))
+                if (left := first(m, "RemPct")) is not None and 0 <= left <= 100:
+                    put("battery_pct", left)
+            elif kind == "GPS":
+                put("gps_fix", first(m, "Status"))
+                put("satellites", first(m, "NSats"))
+            elif kind == "POS":
+                put("altitude_m", first(m, "RelHomeAlt"))
+            elif kind in ("CTUN", "BARO"):
+                put(f"_{kind}", first(m, "Alt"))
+            elif kind == "VIBE":
+                put("vibration", max(m.VibeX, m.VibeY, m.VibeZ))
+            elif kind == "RCOU":
+                outputs.append((t, m.to_dict()))
+    finally:
+        log.close()
+    if "_time" not in out:
+        raise RuleError("The log holds no flight data")
+    spare = [out.pop(k, None) for k in ("_CTUN", "_BARO")]
+    if "altitude_m" not in out and any(spare):
+        out["altitude_m"] = next(filter(None, spare))
+    # Without the motor assignment it is not known which outputs are motors, so the check is reported as not done.
+    motors = [f"C{n}" for n in range(1, 15) if params.get(f"SERVO{n}_FUNCTION") in MOTOR_FUNCTIONS]
+    low, high = params.get("MOT_PWM_MIN") or 1000, params.get("MOT_PWM_MAX") or 2000
+    if motors and high > low:
+        out["motor_max_pct"] = [(t, (max(v) - low) / (high - low) * 100) for t, row in outputs if (v := [row[c] for c in motors if c in row])]
+    for s in out.values():
+        s.sort(key=lambda x: x[0])
+    if arming:  # carrying a disarmed aircraft around tilts it without a target
+        arming.sort()
+        times = [t for t, _ in arming]
+        armed = lambda t: arming[i][1] if (i := bisect.bisect_right(times, t) - 1) >= 0 else not arming[0][1]  # noqa: E731
+        for k in ("roll_deg", "pitch_deg"):
+            out[k] = [x for x in out.get(k, []) if armed(x[0])]
+    start = out["_time"][0][0]
+    return {k: [(t - start, v) for t, v in s] for k, s in out.items() if s}
+
+
+READERS = {".csv": read_csv, ".tlog": read_tlog, ".bin": read_dataflash, ".ulg": read_ulog}
 
 
 def _held(series, bad, hold):
@@ -199,7 +272,7 @@ def analyse(series: dict, cfg) -> dict:
 def import_log(store: Store, actor: str, rel: str, tests=(), flight: str | None = None, data: dict | None = None) -> dict:
     path = store.inside(rel)
     if path.suffix.lower() not in READERS or not path.is_file():
-        raise RuleError("Choose a .csv, .tlog or .ulg file. Convert an ArduPilot .bin log to CSV first")
+        raise RuleError("Choose a .csv, .tlog, .bin or .ulg file")
     if path.stat().st_size > LIMIT:
         raise RuleError("The log is larger than 500 MB")
     digest = sha256(path)

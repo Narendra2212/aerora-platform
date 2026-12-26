@@ -13,7 +13,7 @@
 | Planning | Weekly report, overdue tasks, blocked milestones | Owners, due dates, and links between milestones and tasks |
 | Certification | Word and PDF drafts of the 14 groups, evidence pack, compliance matrix | The missing texts. The rules and the structure must be confirmed with the testing agency. |
 | Production | Bill of materials import, weight and balance, serial numbers, build records | Costs, masses and positions of the parts |
-| Flight | Import of CSV, .tlog and .ulg logs with problem detection | Limits for your aircraft. ArduPilot .bin logs must be converted first. |
+| Flight | Import of CSV, .tlog, .bin and .ulg logs with problem detection | Limits for your aircraft. |
 | Team | Alerts, roles and a server on your network | People and their passwords |
 | Ground station | Branch, pull request and CI state, build and test from the app | Licence review for QGroundControl. A first build on your computer. |
 | AI agents | Six agents with approvals and a spending limit | A Claude sign-in and your limits |

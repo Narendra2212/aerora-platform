@@ -20,6 +20,9 @@ from pymavlink.dialects.v20 import ardupilotmega as mav
 
 from aerora.store import Store
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tests"))
+import dataflash  # noqa: E402
+
 root = Path(__file__).resolve().parents[1]
 folder, ext = Path(sys.argv[1]).resolve(), ".exe" if os.name == "nt" else ""
 
@@ -46,8 +49,16 @@ async def drive(data):
             await asyncio.sleep(0.5)
         names = json.loads((root / view["sbom"]["products"][0]["file"]).read_text(encoding="utf-8"))["components"]
         assert {"anthropic", "pyserial", "pymavlink"} <= {c["name"].lower() for c in names}, "the package details are missing"
-        flight = await s.call_tool("import_flight_log", {"path": telemetry()})
-        assert not flight.is_error and "Battery too low" in flight.content[0].text, flight.content[0].text
+        for log in (telemetry(), dataflash_log()):
+            flight = await s.call_tool("import_flight_log", {"path": log})
+            assert not flight.is_error and "Battery too low" in flight.content[0].text, flight.content[0].text
+
+
+def dataflash_log():
+    path = root / "reports" / "smoke" / "flight.bin"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    dataflash.write(path, [("BAT", t, 0, 44.0, 10.0, 5) for t in range(20)])
+    return path.relative_to(root).as_posix()
 
 
 def telemetry():
@@ -61,6 +72,10 @@ def telemetry():
 
 
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as data:
+    # One AI agent job inside the packaged program, against a local stand-in for Claude.
+    check = subprocess.run([folder / f"Aerora{ext}", "--self-check", "--workspace", root], env={**os.environ, "AERORA_DATA": data}, timeout=120)
+    report = Path(data) / "self-check.txt"
+    assert check.returncode == 0, report.read_text(encoding="utf-8") if report.exists() else f"code {check.returncode}"
     first = Store(Path(data) / "aerora.db", root)
     first.save_setting("server", {"on": True, "port": 18443, "names": ["localhost"]})
     first.db.close()

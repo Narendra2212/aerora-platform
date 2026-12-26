@@ -31,7 +31,7 @@ WEB = Path(__file__).parent / "web"
 CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 COOKIE, TEAM_COOKIE = "aerora_session", "__Host-aerora-team"
 MAX_BODY, MAX_UPLOAD = 10 * 2**20, flightlog.LIMIT
-UPLOADS, DOWNLOADS = {".csv", ".tlog", ".ulg", ".elf", ".hex"}, {".docx", ".pdf", ".zip", ".csv", ".json", ".step"}
+UPLOADS, DOWNLOADS = {".csv", ".tlog", ".bin", ".ulg", ".elf", ".hex"}, {".docx", ".pdf", ".zip", ".csv", ".json", ".step"}
 
 
 async def _chunks(req, limit):
@@ -243,7 +243,7 @@ def create_app(store: Store, hub: Hub, ui_token: str, agent_token: str, port: in
     async def upload(req, who, b):
         name = re.sub(r"[^A-Za-z0-9._-]+", "_", req.query_params.get("name", ""))[-80:]
         if Path(name).suffix.lower() not in UPLOADS:
-            raise RuleError("Only .csv, .tlog, .ulg, .elf and .hex files can be uploaded")
+            raise RuleError("Only .csv, .tlog, .bin, .ulg, .elf and .hex files can be uploaded")
         folder = store.workspace / "reports" / "uploads"
         folder.mkdir(parents=True, exist_ok=True)
         target = folder / f"{secrets.token_hex(4)}-{name}"

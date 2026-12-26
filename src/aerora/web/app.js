@@ -188,13 +188,13 @@ const EXTRA = {
         t.no_cost || t.no_mass || t.no_quantity ? h("span", { className: "amber" }, `${t.no_cost} without cost, ${t.no_mass} without mass, ${t.no_quantity} without quantity. Totals are too low.`) : "None", t.short.join(", ") || "None recorded"]), ""), h("h2", {}, "Parts")];
   },
   async flight() {
-    const tests = await api("/items?kind=test"), log = h("input", { type: "file", accept: ".csv,.tlog,.ulg", "aria-label": "Flight log" });
+    const tests = await api("/items?kind=test"), log = h("input", { type: "file", accept: ".csv,.tlog,.bin,.ulg", "aria-label": "Flight log" });
     const test = h("select", { "aria-label": "Test" }, h("option", { value: "" }, "No test"), tests.map((t) => h("option", { value: t.ref }, `${t.ref} ${t.title}`)));
     return [h("section", { className: "panel" }, h("h2", {}, "Import a flight log"), h("div", { className: "bar" }, log, test, action("Import and check", async () => {
       const r = await api("/flights/import", { path: await upload(log), tests: test.value ? [test.value] : [] });
       show(h("h1", {}, `${r.flight}: ${r.outcome || (Object.keys(r.problems).length ? "Problems found" : "No problem found")}`), table(["Problem", "Severity", "What happened", "At"], Object.entries(r.problems).map(([k, p]) => [k, status(p.severity), p.detail, `${p.at_s} s`]), "None."),
         h("p", {}, `Checked: ${r.checked.join(", ") || "nothing"}.`), r.not_in_log.length > 0 && h("p", { className: "amber" }, `This log has no data to check: ${r.not_in_log.join(", ")}.`), closeButton()); render();
-    }, { className: "primary" })), h("p", { className: "muted" }, "CSV, MAVLink telemetry (.tlog) and PX4 (.ulg) logs. The limits are starting values in config/flight_analysis.json. Set them for your aircraft."))];
+    }, { className: "primary" })), h("p", { className: "muted" }, "CSV, MAVLink telemetry (.tlog), ArduPilot (.bin) and PX4 (.ulg) logs. The limits are starting values in config/flight_analysis.json. Set them for your aircraft."))];
   },
   aircraft: async () => [h("p", {}, "One record for each aircraft. Link its serialised components, tests, flights and issues to it. It can only be released when all of them are in order.")],
   parameter: async () => [h("p", {}, "The values here can be sent to Fusion. Each name must match a user parameter in the Fusion design, and each needs a minimum and a maximum."),

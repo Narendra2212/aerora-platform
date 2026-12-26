@@ -11,6 +11,7 @@ import socket
 import sys
 import threading
 import time
+import traceback
 from pathlib import Path
 
 import uvicorn
@@ -94,17 +95,34 @@ def _stop(message: str):
     raise SystemExit(message)
 
 
+def _self_check(workspace):
+    """The exit code tells the result, because the packaged window app has no console. The reason of a failure goes to a file."""
+    try:
+        if not workspace:
+            raise RuntimeError("The aerora-platform folder was not found. Add --workspace <folder>")
+        from .selfcheck import run
+        print(run(workspace))
+    except Exception:  # noqa: BLE001 - any error means that the check failed
+        report = data_dir() / "self-check.txt"
+        report.write_text(traceback.format_exc(), encoding="utf-8")
+        print(f"The self-check failed. The reason is in {report}")
+        sys.exit(1)
+
+
 def main():
     p = argparse.ArgumentParser(prog="aerora", description="Aerora engineering platform")
     p.add_argument("--workspace", help="folder that holds the aerora-platform repository")
     p.add_argument("--port", type=int, default=0)
     p.add_argument("--browser", action="store_true", help="print a private link instead of opening a window")
     p.add_argument("--agent", action="store_true", help="run as the MCP server for Claude")
+    p.add_argument("--self-check", action="store_true", help="test that the AI agents can run, without using Claude")
     args = p.parse_args()
     if args.agent:
         from .agent_server import main as agent
         return agent()
     workspace = find_workspace(args.workspace)
+    if args.self_check:
+        return _self_check(workspace)
     if not workspace and not args.browser and (folder := _pick_folder()):
         workspace = find_workspace(folder)
     if not workspace:

@@ -7,6 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import anthropic
 import pytest
 
+from aerora import selfcheck
 from aerora.agents import cost, echo
 from aerora.hub import Hub
 from aerora.services import Services
@@ -172,3 +173,11 @@ def test_cost_and_history_after_a_fallback():
     assert cost(N(iterations=[one(MODEL), one("another")]), MODEL, prices) == pytest.approx(4.2 + 5.5)
     blocks = [{"type": "thinking"}, {"type": "text", "text": "a"}, {"type": "tool_use"}, {"type": "fallback"}, {"type": "thinking"}, {"type": "tool_use", "id": "2"}]
     assert [b["type"] for b in echo(blocks)] == ["text", "fallback", "thinking", "tool_use"]
+
+
+def test_self_check(ws, monkeypatch):
+    monkeypatch.setenv("HTTP_PROXY", "http://127.0.0.1:9")
+    assert "can run" in selfcheck.run(ws)
+    monkeypatch.setattr(selfcheck, "SCRIPT", [("end_turn", {"type": "text", "text": "No work done"})])
+    with pytest.raises(RuleError, match="did not finish"):
+        selfcheck.run(ws)

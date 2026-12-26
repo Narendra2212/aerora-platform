@@ -70,6 +70,12 @@ ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.co
 
 Reopen Aerora, open **AI agents**, set the limits and turn them on. The default model needs an account that keeps data for 30 days. If yours keeps none, choose another model on the page.
 
+To test the agents in your copy without using Claude, run this in the project folder. It prints the result:
+
+```bash
+aerora --self-check
+```
+
 ## 6. Alerts
 
 Open **Alerts** in the app. For your phone, install the ntfy app, turn phone alerts on, save, and subscribe to the topic that the page shows. For email, set `AERORA_SMTP_PASSWORD` to the password of the mail account (for Gmail, an app password), reopen Aerora and fill in the page.

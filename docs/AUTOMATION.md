@@ -117,4 +117,4 @@ Then draft again. The outline is a working outline, not an official DGCA format.
 
 ## Flight logs
 
-The limits in `config/flight_analysis.json` are starting values. Set them for your aircraft. Each import says which checks the log had no data for. PX4 logs are not checked for vibration and motor output, because their scale depends on the setup.
+The limits in `config/flight_analysis.json` are starting values. Set them for your aircraft. Each import says which checks the log had no data for. For ArduPilot `.bin` logs, the motor check needs the motor assignment (`SERVOn_FUNCTION`) in the log, only the first battery, GPS and motion sensor are read, and roll and pitch are compared with their targets only while armed. PX4 logs are not checked for vibration and motor output, because their scale depends on the setup.

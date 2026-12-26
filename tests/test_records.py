@@ -7,6 +7,7 @@ import json
 import docx
 import pytest
 
+import dataflash
 from aerora import bom, dgca_docs, flightlog, reports, weight
 from aerora.seed import seed_if_empty
 from aerora.store import RuleError
@@ -111,10 +112,36 @@ def test_telemetry_log(store, ws):
     assert set(out["problems"]) == {"Battery too low", "Data gap"} and out["problems"]["Data gap"]["detail"] == "no data for 10.0 s"
 
 
-def test_damaged_log_is_explained(store, ws):
-    (ws / "x.ulg").write_bytes(b"not a log")
-    with pytest.raises(RuleError, match="could not be read"):
-        flightlog.import_log(store, ME, "x.ulg")
+def ardupilot(motor=1500, **change):
+    rows = [("PARM", 0, f"SERVO{n}_FUNCTION", 32 + n) for n in range(1, 7)] + [("PARM", 0, "MOT_PWM_MIN", 1000), ("PARM", 0, "MOT_PWM_MAX", 2000), ("ARM", 5, 1), ("ARM", 50, 0)]
+    for t in range(1, 60):
+        carried = 45 if t < 5 or t > 50 else 1  # someone carries the disarmed aircraft
+        rows += [("ATT", t, 0, carried if t != 20 and t != 21 and t != 22 else change.get("roll", 1), 0, 1), ("BAT", t, 0, 44, 10, 80), ("BAT", t, 1, 5, 0, 1), ("GPS", t, 0, 3, 14), ("GPS", t, 1, 1, 2),
+                 ("POS", t, 500, 10), ("VIBE", t, 0, 5, 5, 5), ("VIBE", t, 1, 90, 5, 5), ("RCOU", t, *[1500] * 5, motor, 2000, 2000)]
+    return rows
+
+
+def test_ardupilot_log(store, ws):
+    dataflash.write(ws / "good.BIN", ardupilot())
+    out = flightlog.import_log(store, ME, "good.BIN")
+    # The second battery, GPS and sensor, outputs without a motor, and tilting while disarmed are not problems.
+    assert out["problems"] == {} and not out["not_in_log"] and out["duration_min"] == round(58 / 60, 2)
+    dataflash.write(ws / "bad.bin", ardupilot(motor=1990, roll=30))
+    out = flightlog.import_log(store, ME, "bad.bin")
+    assert set(out["problems"]) == {"Motor output at its limit", "Roll does not follow its target"} and out["problems"]["Roll does not follow its target"]["at_s"] == 19
+
+
+def test_ardupilot_log_without_motor_assignment(store, ws):
+    dataflash.write(ws / "f.bin", [r for r in ardupilot(motor=2000) if r[0] != "PARM"])
+    assert "Motor output at its limit" in flightlog.import_log(store, ME, "f.bin")["not_in_log"]
+
+
+@pytest.mark.parametrize("name", ["x.ulg", "x.bin"])
+@pytest.mark.parametrize("content", [b"not a log", b""])
+def test_damaged_log_is_explained(store, ws, name, content):
+    (ws / name).write_bytes(content)
+    with pytest.raises(RuleError, match="could not be read|no flight data"):
+        flightlog.import_log(store, ME, name)
     assert not store.items("flight")
 
 
