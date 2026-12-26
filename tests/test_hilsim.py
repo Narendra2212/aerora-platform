@@ -9,6 +9,7 @@ import pytest
 
 from aerora import hilsim
 from aerora.hil import missing_setup
+from aerora.store import RuleError
 from test_engineering import HIL, finish, setup
 
 ARM = [{"at_s": 0.5, "message": "COMMAND_LONG", "fields": {"command": 400, "confirmation": 0, "param1": 1, "param2": 0, "param3": 0, "param4": 0, "param5": 0, "param6": 0, "param7": 0}}]
@@ -108,23 +109,40 @@ def test_nothing_runs_before_the_aircraft_is_described(ws):
     assert "take_off" in missing_setup(FAST, c | {"take_off": []}) and "not described" in missing_setup(FAST | {"faults": [{"part": "motor", "number": 9, "at_s": 1}]}, c)
 
 
+class Port:
+    """The board's end of the link. pymavlink would use the app's own port number on Windows, so that both ends share it."""
+
+    def __init__(self, port):
+        from pymavlink.dialects.v20 import ardupilotmega
+        self.s, self.to, self.mav = socket.socket(socket.AF_INET, socket.SOCK_DGRAM), ("127.0.0.1", port), ardupilotmega.MAVLink(self, 1, 1)
+        self.s.bind(("127.0.0.1", 0))
+        self.s.settimeout(0.01)
+
+    def write(self, data):
+        self.s.sendto(data, self.to)
+
+    def read(self):
+        try:
+            return self.mav.parse_buffer(self.s.recv(4096)) or []
+        except (TimeoutError, ConnectionError):  # Windows reports a port that is not open yet
+            return []
+
+
 @pytest.fixture
 def board(ws):
     """A board in simulation mode, on the other end of a real connection."""
-    from pymavlink import mavutil
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     state, stop = {"mode": 32, "got": [], "disarmed": 0}, threading.Event()
 
     def run():
-        link, pilot, n = mavutil.mavlink_connection(f"udpout:127.0.0.1:{port}", source_system=1, source_component=1), Pilot(config(ws)["vehicle"]), 0
+        link, pilot, n = Port(port), Pilot(config(ws)["vehicle"]), 0
         while not stop.is_set():
             if n % 20 == 0:
                 link.mav.heartbeat_send(13, 0, state["mode"], 0, 4)
             n += 1
-            m = link.recv_match(blocking=True, timeout=0.01)
-            while m is not None:
+            for m in link.read():
                 kind = m.get_type()
                 state["got"].append(kind)
                 if kind == "COMMAND_LONG" and m.command == 400:
@@ -135,8 +153,7 @@ def board(ws):
                     link.mav.hil_actuator_controls_send(m.time_usec, controls + [0.0] * 10, state["mode"], 0)
                     roll, pitch, yaw = hilsim.angles(pilot.q)
                     link.mav.attitude_send(m.time_usec // 1000, roll, pitch, yaw, 0, 0, 0)
-                m = link.recv_match(blocking=False)
-        link.close()
+        link.s.close()
     t = threading.Thread(target=run)
     t.start()
     yield f"udpin:127.0.0.1:{port}", state
@@ -156,6 +173,22 @@ def test_flight_over_a_real_link(store, ws, board):
     assert row["simulated"] and row["current"] and row["result"]["status"] == "passed"
     track = next(e for e in store.items("evidence") if e["title"] == "Simulated flight: Hover")
     assert (ws / track["data"]["path"]).read_text().startswith("time_s,altitude_m")
+
+
+def test_a_lost_connection_is_explained(ws, monkeypatch):
+    from pymavlink import mavutil
+
+    from aerora.hil import play
+
+    class Unplugged:
+        def recv_match(self, **k):
+            raise OSError("device removed")
+
+        def close(self):
+            pass
+    monkeypatch.setattr(mavutil, "mavlink_connection", lambda *a, **k: Unplugged())
+    with pytest.raises(RuleError, match="lost: device removed"):
+        play("COM5", 921600, FAST, threading.Event())
 
 
 def test_a_board_outside_simulation_mode_gets_nothing(store, ws, board):

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import csv
 import datetime as dt
 import json
@@ -125,7 +126,8 @@ def _fly(link, mavutil, craft, scenario, system, component, stop) -> dict:
             tick += 1
     finally:
         for _ in range(3):  # disarm at once, whatever happened
-            link.mav.command_long_send(system, component, 400, 0, 0, 21196, 0, 0, 0, 0, 0)
+            with contextlib.suppress(OSError):  # keep the first error if the link is gone
+                link.mav.command_long_send(system, component, 400, 0, 0, 21196, 0, 0, 0, 0, 0)
             time.sleep(0.05)
     return seen
 
@@ -178,6 +180,8 @@ def play(connection: str, baud: int, scenario: dict, stop: threading.Event, wait
             if m and m.get_type() != "BAD_DATA" and m.get_srcSystem() == system:
                 seen.setdefault(m.get_type(), []).append((round(time.monotonic() - start, 3), m.to_dict()))
         return seen, who
+    except OSError as e:  # an unplugged cable or a restarted board
+        raise RuleError(f"The connection to the board was lost: {e}") from None
     finally:
         link.close()
 
