@@ -30,6 +30,31 @@ CREATE TABLE IF NOT EXISTS agent_runs(id INTEGER PRIMARY KEY, role TEXT NOT NULL
   created_by TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY, ts TEXT NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL,
   ref TEXT NOT NULL, detail TEXT NOT NULL, prev TEXT NOT NULL, hash TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS engineering_tasks(
+  id TEXT PRIMARY KEY, objective TEXT NOT NULL, accountable_agent TEXT NOT NULL, requesting_agent TEXT NOT NULL,
+  human_owner TEXT NOT NULL, status TEXT NOT NULL, baseline TEXT NOT NULL, dependencies TEXT NOT NULL,
+  contract TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1, lease_owner TEXT, lease_until TEXT,
+  heartbeat_at TEXT, created_by TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS engineering_tasks_status ON engineering_tasks(status, updated_at);
+CREATE TABLE IF NOT EXISTS engineering_events(
+  event_id TEXT PRIMARY KEY, task_id TEXT NOT NULL REFERENCES engineering_tasks(id), event_type TEXT NOT NULL,
+  actor TEXT NOT NULL, payload TEXT NOT NULL, occurred_at TEXT NOT NULL, received_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS engineering_events_task ON engineering_events(task_id, occurred_at);
+CREATE TABLE IF NOT EXISTS engineering_reviews(
+  id INTEGER PRIMARY KEY, task_id TEXT NOT NULL REFERENCES engineering_tasks(id), reviewer TEXT NOT NULL,
+  status TEXT NOT NULL, evidence TEXT NOT NULL DEFAULT '[]', note TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS engineering_reviews_status ON engineering_reviews(status, created_at);
+CREATE TABLE IF NOT EXISTS engineering_workflows(
+  id TEXT PRIMARY KEY, template_id TEXT NOT NULL, template_revision TEXT NOT NULL, status TEXT NOT NULL,
+  baseline TEXT NOT NULL, inputs TEXT NOT NULL, task_ids TEXT NOT NULL, created_by TEXT NOT NULL,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS engineering_workflows_status ON engineering_workflows(status, created_at);
+CREATE TABLE IF NOT EXISTS engineering_task_evidence(
+  task_id TEXT NOT NULL REFERENCES engineering_tasks(id), evidence_ref TEXT NOT NULL REFERENCES items(ref),
+  sha256 TEXT NOT NULL, role TEXT NOT NULL, attached_by TEXT NOT NULL, attached_at TEXT NOT NULL,
+  PRIMARY KEY(task_id,evidence_ref,role));
+CREATE INDEX IF NOT EXISTS engineering_task_evidence_ref ON engineering_task_evidence(evidence_ref);
 """
 
 

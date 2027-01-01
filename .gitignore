@@ -34,6 +34,10 @@ engines/simulation/reports/tasks/
 engines/matlab/backups/
 engines/matlab/change_log.jsonl
 
+# EngineeringOS local hook metadata
+.aerora/engineering-agent-events.jsonl
+.aerora/agent-monitor.lock
+
 # Platform output and per-computer settings
 /reports/
 /dist/

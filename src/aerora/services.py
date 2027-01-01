@@ -11,6 +11,7 @@ from .boards import Boards
 from .builder import Builder
 from .cad import Cad
 from .firmware import Firmware
+from .engineeringos import EngineeringSupervisor
 from .flash import Flasher
 from .hil import Hil
 from .hub import LOCAL, Hub
@@ -36,6 +37,7 @@ class Services:
         self.flasher, self.hil, self.builder, self.purchasing = Flasher(store, hub, self.security), Hil(store, hub), Builder(store, hub), Purchasing(store, hub)
         self.tools = Tools(store, hub, data)
         self.agents = Agents(store, hub, self.views(), self.alerts.send, claude)
+        self.engineeringos = EngineeringSupervisor(store, alert=self.alerts.send)
         hub.on_event = self.alerts.on_run
         wf = hub.connectors[LOCAL] = LocalConnector()
         for part in (self.repairs, self.firmware, self.cad, self.vision, self.security, self.flasher, self.hil, self.builder, self.purchasing):
@@ -58,6 +60,7 @@ class Services:
         return {"results": bench.recent(self.store), "flash": self.flasher.status(), "hil": self.hil.status()}
 
     async def start(self):
+        await self.engineeringos.start()
         await asyncio.to_thread(self.repairs.recover)
         if left := self.store.setting("vision.gpu_on"):
             self.alerts.send("urgent", "Aerora closed while the GPU worker was on. It is being stopped now.")
@@ -67,6 +70,7 @@ class Services:
         self.autopilot.start()
 
     async def stop(self):
+        await self.engineeringos.stop()
         await self.autopilot.stop()
         await self.agents.close()
         await self.hub.close()

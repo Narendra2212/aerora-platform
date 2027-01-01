@@ -1,0 +1,122 @@
+{
+  "policy": "Candidate integrations only. Existing Aerora Hub connectors remain the controlled gateway. Do not expose direct write-capable external MCP servers to agents until they are wrapped by the Hub and governed by connector policy.",
+  "integrations": [
+    {
+      "id": "kicad-konnect-existing",
+      "domain": "pcb",
+      "repository": "https://github.com/mixelpixx/Konnect",
+      "status": "already configured in Aerora repo as kicad connector (konnect.exe)",
+      "recommendation": "Verify current executable/version and commercial terms. Konnect code repo is archived; successor Konnect-EDA has different licensing model.",
+      "license": "Original Konnect repository AGPL-3.0; successor licensing differs; confirm in writing for business use.",
+      "risk": "high-impact PCB mutation; always route through Aerora Hub approval and copy/checkpoint workflow"
+    },
+    {
+      "id": "kicad-mcp-mit",
+      "domain": "pcb",
+      "repository": "https://github.com/mixelpixx/KiCAD-MCP-Server",
+      "status": "open-source candidate; active project; KiCad 9/10 support, KiCad 11 migration announced Jan 1 2027",
+      "recommendation": "Strong MIT alternative; pin stable branch/release appropriate to installed KiCad. Audit SWIG/IPC backend and migration status before production.",
+      "license": "MIT (verify exact release LICENSE)",
+      "risk": "PCB edits/fabrication outputs require controlled approval"
+    },
+    {
+      "id": "fusion-mcp-prim-design",
+      "domain": "mechanical-cad",
+      "repository": "https://github.com/prim-design/fusion-mcp",
+      "status": "open-source candidate",
+      "recommendation": "Pilot alongside current Aerora Fusion add-in; compare API coverage, version compatibility, stability, licensing and rollback support. Do not run both against the same live document concurrently.",
+      "license": "Verify current repository LICENSE before adoption",
+      "risk": "CAD mutations require approval and isolated design copy"
+    },
+    {
+      "id": "ansys-pymapdl-mcp",
+      "domain": "fea",
+      "repository": "https://github.com/ansys/pymapdl-mcp",
+      "status": "official Ansys-maintained candidate; project marked Alpha in metadata",
+      "recommendation": "Pilot with licensed MAPDL installation. Confirm this covers the actual Mechanical/APDL workload; it is not a universal Workbench automation layer.",
+      "license": "Apache-2.0",
+      "risk": "solver execution/cost controlled; no automated safety conclusions"
+    },
+    {
+      "id": "matlab-mcp",
+      "domain": "matlab",
+      "repository": "https://github.com/matlab/matlab-mcp-server",
+      "status": "official MathWorks server",
+      "recommendation": "Prefer this official connector for MATLAB execution; integrate through Hub if connector policy and job records need to be enforced.",
+      "license": "Check official repo license and MathWorks software license terms",
+      "risk": "arbitrary MATLAB code execution; isolate workspace and gate write/run operations"
+    },
+    {
+      "id": "simulink-agentic-toolkit",
+      "domain": "model-based-design",
+      "repository": "https://github.com/matlab/simulink-agentic-toolkit",
+      "status": "official MathWorks toolkit",
+      "recommendation": "High-priority pilot because it supplies Simulink-specific tools and skills via MATLAB MCP; compare with Aerora's custom Simulink adapter before consolidating.",
+      "license": "Check repository license and MATLAB/Simulink licensing requirements",
+      "risk": "model mutations require snapshot, read-back and regression"
+    },
+    {
+      "id": "openfoam-mcp",
+      "domain": "cfd",
+      "repository": "https://github.com/0xFFD/openfoam-mcp",
+      "status": "active open-source candidate",
+      "recommendation": "Reuse for general OpenFOAM cases; current repo supports WSL/Linux workflows, long-running jobs and convergence monitoring. Use a dedicated workspace and --no-scripts for untrusted cases.",
+      "license": "MIT",
+      "risk": "case scripts/#codeStream may execute code; run isolated and constrain workspace"
+    },
+    {
+      "id": "freecad-mcp",
+      "domain": "mechanical-cad",
+      "repository": "https://github.com/tspspi/mcpFreeCAD",
+      "status": "open-source candidate",
+      "recommendation": "Evaluate as optional open CAD path for FreeCAD document modeling and TechDraw; inspect license/security and compatibility first.",
+      "license": "Verify current repository LICENSE",
+      "risk": "CAD mutations and file access constrained to approved workspace"
+    },
+    {
+      "id": "ros2-mcp",
+      "domain": "robotics",
+      "repository": "https://github.com/Ranch-Hand-Robotics/rde-mcp-ros-2",
+      "status": "candidate with 30+ ROS2 tools",
+      "recommendation": "Pilot in simulated ROS2 workspace; inspect launch, topic publish, service and action permissions carefully.",
+      "license": "Verify current repository LICENSE",
+      "risk": "topic publishing/actions may actuate hardware; read-only default"
+    },
+    {
+      "id": "isaacsim-docs-mcp",
+      "domain": "simulation",
+      "repository": "https://github.com/NVIDIA-Omniverse/kit-usd-agents",
+      "status": "NVIDIA Omniverse MCP documentation/retrieval server",
+      "recommendation": "Use for Isaac Sim/OpenUSD documentation knowledge retrieval; do not mistake this repo component for live simulator control.",
+      "license": "Check NVIDIA repo license and component terms",
+      "risk": "read-only documentation retrieval"
+    },
+    {
+      "id": "isaacsim-live-mcp",
+      "domain": "simulation",
+      "repository": "https://github.com/mochan-b/isaacsim-mcp",
+      "status": "community candidate requiring running Isaac Sim VS Code code executor",
+      "recommendation": "Only pilot in isolated simulation environment. It executes arbitrary Python in a live Isaac Sim session; expose through Hub with explicit tool policy.",
+      "license": "Verify current repository LICENSE",
+      "risk": "arbitrary Python execution inside simulator; sandbox and approval required"
+    },
+    {
+      "id": "embedded-debugger-mcp",
+      "domain": "firmware-hardware",
+      "repository": "https://github.com/Adancurusul/embedded-debugger-mcp",
+      "status": "already referenced by Aerora setup/config",
+      "recommendation": "Retain for probe discovery, memory reads, diagnostics and flash verification; keep flash/write tools critical and physically authorized.",
+      "license": "Verify pinned commit LICENSE",
+      "risk": "hardware flash/erase/write operations critical"
+    },
+    {
+      "id": "openmdao",
+      "domain": "multidisciplinary-optimization",
+      "repository": "https://github.com/OpenMDAO/OpenMDAO",
+      "status": "mature open-source Python framework (not MCP by itself)",
+      "recommendation": "Use as engineering optimization library behind an Aerora-specific tool/workflow; do not wrap all library functions as unrestricted tools.",
+      "license": "Apache-2.0 or verify current license",
+      "risk": "solver orchestration and external tool cost controls"
+    }
+  ]
+}

@@ -389,6 +389,63 @@ def create_app(store: Store, hub: Hub, ui_token: str, agent_token: str, port: in
     async def agent_settings(req, who, b):
         return sv.agents.save_settings(who, b)
 
+    # ---- EngineeringOS task, event and review records ----
+    async def engineeringos(req, who, b):
+        return sv.engineeringos.overview()
+
+    async def engineeringos_agents(req, who, b):
+        return sv.engineeringos.registry()
+
+    async def engineeringos_tasks(req, who, b):
+        if req.method == "GET":
+            return sv.engineeringos.list()
+        return sv.engineeringos.create(who, objective=b.get("objective"), accountable_agent=b.get("accountable_agent"),
+                                       requesting_agent=b.get("requesting_agent", "aerora-cto"), human_owner=b.get("human_owner"),
+                                       baseline=b.get("baseline"), dependencies=b.get("dependencies", []), contract=b.get("contract"))
+
+    async def engineeringos_task(req, who, b):
+        return sv.engineeringos.get(req.path_params["task_id"])
+
+    async def engineeringos_lease(req, who, b):
+        task_id = req.path_params["task_id"]
+        if b.get("heartbeat") is True:
+            return sv.engineeringos.heartbeat(who, task_id, b.get("agent", ""))
+        return sv.engineeringos.claim(who, task_id, b.get("agent", ""), b.get("lease_seconds"))
+
+    async def engineeringos_cancel(req, who, b):
+        return sv.engineeringos.cancel(who, req.path_params["task_id"], b.get("note", ""))
+
+    async def engineeringos_reconcile(req, who, b):
+        return sv.engineeringos.reconcile(who, req.path_params["task_id"], b.get("outcome"), b.get("evidence_ids", []), b.get("artifact_hashes", []), b.get("note", ""))
+
+    async def engineeringos_event(req, who, b):
+        return sv.engineeringos.ingest(who, req.path_params["task_id"], b.get("event_id"), b.get("event_type"), b.get("payload", {}), b.get("occurred_at"))
+
+    async def engineeringos_evidence(req, who, b):
+        return sv.engineeringos.attach_evidence(who, req.path_params["task_id"], b.get("evidence_ref", ""), b.get("role", "output"))
+
+    async def engineeringos_reviews(req, who, b):
+        if req.method == "GET":
+            return sv.engineeringos.reviews(req.query_params.get("status"))
+        return sv.engineeringos.request_review(who, b.get("task_id", ""), b.get("reviewer", ""), b.get("evidence", []), b.get("note", ""))
+
+    async def engineeringos_workflows(req, who, b):
+        if req.method == "GET":
+            return sv.engineeringos.workflows()
+        return sv.engineeringos.run_workflow(who, b.get("template_id", ""), b.get("human_owner", who), b.get("baseline", {}), b.get("inputs", {}))
+
+    async def engineeringos_workflow_templates(req, who, b):
+        return sv.engineeringos.workflow_templates()
+
+    async def engineeringos_workflow(req, who, b):
+        matches = [w for w in sv.engineeringos.workflows() if w["id"] == req.path_params["workflow_id"]]
+        if not matches:
+            raise KeyError(req.path_params["workflow_id"])
+        return matches[0]
+
+    async def engineeringos_review_decide(req, who, b):
+        return sv.engineeringos.decide_review(who, int(req.path_params["review_id"]), b.get("result"), b.get("evidence", []), b.get("note", ""))
+
     # ---- adding tools ----
     async def tool_setup(req, who, b):
         return await sv.tools.add(who, b) if req.method == "POST" else sv.tools.view()
@@ -455,6 +512,14 @@ def create_app(store: Store, hub: Hub, ui_token: str, agent_token: str, port: in
         r("/production", production_page), r("/work", work_start, ("POST",)), r("/work/{ref}/sign", work_sign, ("POST",)), r("/fleet", fleet_page, ("GET", "POST")), r("/fleet/{ref}/done", fleet_done, ("POST",), True),
         r("/builds", builds), r("/security", security), r("/security/verify", security_verify, ("POST",)),
         r("/agents", agents), r("/agents/start", agents, ("POST",), True), r("/agents/settings", agent_settings, ("POST",), admin=True), r("/agents/{rid:int}", agent_job), r("/agents/{rid:int}/{step}", agent_step, ("POST",), True),
+        r("/engineeringos", engineeringos), r("/engineeringos/agents", engineeringos_agents), r("/engineeringos/tasks", engineeringos_tasks, ("GET", "POST")),
+        r("/engineeringos/tasks/{task_id}", engineeringos_task), r("/engineeringos/tasks/{task_id}/lease", engineeringos_lease, ("POST",)),
+        r("/engineeringos/tasks/{task_id}/cancel", engineeringos_cancel, ("POST",)), r("/engineeringos/tasks/{task_id}/reconcile", engineeringos_reconcile, ("POST",)),
+        r("/engineeringos/tasks/{task_id}/events", engineeringos_event, ("POST",)), r("/engineeringos/tasks/{task_id}/evidence", engineeringos_evidence, ("POST",)),
+        r("/engineeringos/reviews", engineeringos_reviews, ("GET", "POST")),
+        r("/engineeringos/reviews/{review_id:int}/decide", engineeringos_review_decide, ("POST",)),
+        r("/engineeringos/workflow-templates", engineeringos_workflow_templates), r("/engineeringos/workflows", engineeringos_workflows, ("GET", "POST")),
+        r("/engineeringos/workflows/{workflow_id}", engineeringos_workflow),
         r("/tools", tool_setup, admin=True), r("/tools/add", tool_setup, ("POST",), admin=True), r("/tools/{cid}/{step}", tool_change, ("POST",), admin=True),
         r("/sign-in", sign_in, ("POST",), public=True), r("/sign-out", sign_out, ("POST",)),
     ])
