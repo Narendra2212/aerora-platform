@@ -37,7 +37,7 @@ class Services:
         self.flasher, self.hil, self.builder, self.purchasing = Flasher(store, hub, self.security), Hil(store, hub), Builder(store, hub), Purchasing(store, hub)
         self.tools = Tools(store, hub, data)
         self.agents = Agents(store, hub, self.views(), self.alerts.send, claude)
-        self.engineeringos = EngineeringSupervisor(store, alert=self.alerts.send)
+        self.engineeringos = EngineeringSupervisor(store, alert=self.alerts.send, standby=True)
         hub.on_event = self.alerts.on_run
         wf = hub.connectors[LOCAL] = LocalConnector()
         for part in (self.repairs, self.firmware, self.cad, self.vision, self.security, self.flasher, self.hil, self.builder, self.purchasing):
