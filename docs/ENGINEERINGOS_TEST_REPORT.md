@@ -7,6 +7,7 @@
 | `python scripts/validate_agent_pack.py` | Passed: 51 agents, 21 skills, JSON configuration valid. |
 | `python -c "import json; json.load(open('.claude/settings.json', encoding='utf-8-sig'))"` | Passed: merged settings JSON parses. |
 | `python -m pytest -q tests/test_api.py tests/test_agent_server.py tests/test_engineeringos.py` | Passed: 21 passed after connector state and read-only CTO MCP tools were added. |
+| `python -m pytest -q tests/test_engineeringos.py` | Passed: 17 passed after adding cross-process monitor locking and desktop standby takeover. |
 | `python -m pytest -q` | Passed after the interactive dependency graph dashboard update: 121 passed in 157.39s. |
 | `node --check src/aerora/web/pages.js` | Passed after the interactive keyboard-accessible task graph was added. |
 | `python -m pytest -q` in `engines/kicad` | Passed: 1 passed. |

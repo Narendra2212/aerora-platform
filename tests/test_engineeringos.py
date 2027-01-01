@@ -175,6 +175,24 @@ def test_supervisor_lifecycle_is_persistent_and_stoppable(store):
     assert store.setting("engineeringos.supervisor")["state"] == "stopped"
 
 
+def test_monitor_process_lock_and_standby_takeover(store):
+    daemon = EngineeringSupervisor(store, poll_seconds=0.01)
+    desktop = EngineeringSupervisor(store, poll_seconds=0.01, standby=True)
+
+    async def run():
+        assert await daemon.start()
+        assert not await desktop.start()
+        await daemon.stop()
+        for _ in range(20):
+            if desktop._process_lock:
+                break
+            await asyncio.sleep(0.01)
+        assert desktop._process_lock is not None
+        await desktop.stop()
+
+    asyncio.run(run())
+
+
 def test_review_requires_independent_reviewer_and_evidence(store):
     sv = EngineeringSupervisor(store)
     task = create(sv)
