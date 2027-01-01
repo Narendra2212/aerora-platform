@@ -13,9 +13,9 @@ Phase A and the first supervisor foundation are in progress on `codex/engineerin
 | Durable task, lease, event and review foundation | Implemented; targeted tests passed | Additive SQLite tables and `EngineeringSupervisor`; evidence is checked against Store hashes; monitor loop starts/stops with Aerora; cancellation and UNKNOWN reconciliation are recorded. See [ENGINEERINGOS_SUPERVISOR.md](ENGINEERINGOS_SUPERVISOR.md). |
 | Agent registry | Implemented; runtime unverified | 51 manifest entries and six in-app roles exposed through API; prompt definitions are not reported as executable runtime agents. |
 | Workflow task plans | Implemented; execution blocked/unimplemented | Two revision-linked templates create durable task DAGs after required inputs are supplied. They do not run connectors or specialists. |
-| API and AI Agents page | Implemented, partial | Task/event/review/registry/workflow APIs and UI lists, conflict notices, registry and workflow plan form are present. No graph visualization, connector health, or artifact drill-down. |
+| API and AI Agents page | Implemented, partial | Phase B overview includes live Hub connector state. The UI shows dependency links, task baselines/contracts, event history, evidence hashes, connector state and workflow/review queues; no interactive graph canvas. |
 | Real connector/application validation | Blocked / not verified | Local installations, licenses and credentials not inspected. |
-| Root full regression | Passed | `python -m pytest -q`: 120 passed in the latest root run after the supervisor lifecycle, workflow planning, evidence-integrity, registry and UI changes; targeted tests passed after final validation edits. |
+| Root full regression | Passed | `python -m pytest -q`: 120 passed in 199.07 seconds after the Phase B connector-state API and task evidence/event inspection UI update. |
 | Build | Not run | A Windows desktop installer build was not attempted. |
 
 No task is marked verified without evidence. The audit document describes source presence, not product readiness.

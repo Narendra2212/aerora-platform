@@ -391,7 +391,9 @@ def create_app(store: Store, hub: Hub, ui_token: str, agent_token: str, port: in
 
     # ---- EngineeringOS task, event and review records ----
     async def engineeringos(req, who, b):
-        return sv.engineeringos.overview()
+        overview = sv.engineeringos.overview()
+        overview["connectors"] = hub.overview()
+        return overview
 
     async def engineeringos_agents(req, who, b):
         return sv.engineeringos.registry()

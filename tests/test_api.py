@@ -49,6 +49,9 @@ def test_every_page_has_data(app):
 def test_engineeringos_registry_and_workflow_api(app, store):
     with TestClient(app, base_url="http://127.0.0.1:8000") as c:
         c.get("/?t=ui-token")
+        overview = c.get("/api/engineeringos").json()
+        assert {connector["id"] for connector in overview["connectors"]} == {"fake", "aerora"}
+        assert all("state" in connector and "tools" in connector for connector in overview["connectors"])
         registry = c.get("/api/engineeringos/agents").json()
         assert registry["agent_count"] == 51 and len(registry["in_app_roles"]) == 6
         templates = c.get("/api/engineeringos/workflow-templates").json()
