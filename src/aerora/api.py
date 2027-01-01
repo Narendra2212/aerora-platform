@@ -57,13 +57,18 @@ def create_app(store: Store, hub: Hub, ui_token: str, agent_token: str, port: in
         agent = "".join(c for c in req.headers.get("x-agent", "claude") if c.isalnum() or c in "-_")[:40]
         if network:
             if bearer:
+                if bound_agent := sv.engineeringos.agent_for_token(bearer):
+                    return f"agent:engineeringos/{bound_agent}"
                 user = people.by_agent_token(bearer)
                 return user and (f"viewer:{user['name']}" if user["role"] == "viewer" else f"agent:{user['name']}/{agent}")
             user = people.by_session(req.cookies.get(TEAM_COOKIE))
             req.state.admin = bool(user) and user["role"] == "admin"
             return user and team.actor(user)
-        if bearer and same(bearer, agent_token):
-            return f"agent:{agent}"
+        if bearer:
+            if bound_agent := sv.engineeringos.agent_for_token(bearer):
+                return f"agent:engineeringos/{bound_agent}"
+            if same(bearer, agent_token):
+                return f"agent:{agent}"
         if same(req.cookies.get(COOKIE, ""), ui_token):
             req.state.admin = True
             return human
@@ -398,6 +403,18 @@ def create_app(store: Store, hub: Hub, ui_token: str, agent_token: str, port: in
     async def engineeringos_agents(req, who, b):
         return sv.engineeringos.registry()
 
+    async def engineeringos_agent_tokens(req, who, b):
+        if req.method == "GET":
+            return sv.engineeringos.list_agent_tokens(who)
+        return sv.engineeringos.issue_agent_token(who, req.path_params["agent"])
+
+    async def engineeringos_agent_token_revoke(req, who, b):
+        return sv.engineeringos.revoke_agent_token(who, req.path_params["token_id"])
+
+    def scoped_engineering_agent(who):
+        prefix = "agent:engineeringos/"
+        return who.removeprefix(prefix) if who.startswith(prefix) else None
+
     async def engineeringos_tasks(req, who, b):
         if req.method == "GET":
             return sv.engineeringos.list()
@@ -410,9 +427,12 @@ def create_app(store: Store, hub: Hub, ui_token: str, agent_token: str, port: in
 
     async def engineeringos_lease(req, who, b):
         task_id = req.path_params["task_id"]
+        agent = scoped_engineering_agent(who)
+        if not agent:
+            raise RuleError("A person-issued specialist identity token is required to claim or heartbeat a task")
         if b.get("heartbeat") is True:
-            return sv.engineeringos.heartbeat(who, task_id, b.get("agent", ""))
-        return sv.engineeringos.claim(who, task_id, b.get("agent", ""), b.get("lease_seconds"))
+            return sv.engineeringos.heartbeat(who, task_id, agent)
+        return sv.engineeringos.claim(who, task_id, agent, b.get("lease_seconds"))
 
     async def engineeringos_cancel(req, who, b):
         return sv.engineeringos.cancel(who, req.path_params["task_id"], b.get("note", ""))
@@ -423,9 +443,13 @@ def create_app(store: Store, hub: Hub, ui_token: str, agent_token: str, port: in
     async def engineeringos_event(req, who, b):
         if req.method == "GET":
             return sv.engineeringos.events(req.path_params["task_id"])
+        if not is_human(who) and not scoped_engineering_agent(who):
+            raise RuleError("A person-issued specialist identity token is required to report task events")
         return sv.engineeringos.ingest(who, req.path_params["task_id"], b.get("event_id"), b.get("event_type"), b.get("payload", {}), b.get("occurred_at"))
 
     async def engineeringos_evidence(req, who, b):
+        if not is_human(who) and not scoped_engineering_agent(who):
+            raise RuleError("A person-issued specialist identity token is required to attach task evidence")
         return sv.engineeringos.attach_evidence(who, req.path_params["task_id"], b.get("evidence_ref", ""), b.get("role", "output"))
 
     async def engineeringos_reviews(req, who, b):
@@ -517,6 +541,9 @@ def create_app(store: Store, hub: Hub, ui_token: str, agent_token: str, port: in
         r("/builds", builds), r("/security", security), r("/security/verify", security_verify, ("POST",)),
         r("/agents", agents), r("/agents/start", agents, ("POST",), True), r("/agents/settings", agent_settings, ("POST",), admin=True), r("/agents/{rid:int}", agent_job), r("/agents/{rid:int}/{step}", agent_step, ("POST",), True),
         r("/engineeringos", engineeringos), r("/engineeringos/agents", engineeringos_agents), r("/engineeringos/tasks", engineeringos_tasks, ("GET", "POST")),
+        r("/engineeringos/agents/tokens", engineeringos_agent_tokens, ("GET",), admin=True),
+        r("/engineeringos/agents/{agent}/token", engineeringos_agent_tokens, ("POST",), admin=True),
+        r("/engineeringos/agents/tokens/{token_id}", engineeringos_agent_token_revoke, ("DELETE",), admin=True),
         r("/engineeringos/tasks/{task_id}", engineeringos_task), r("/engineeringos/tasks/{task_id}/lease", engineeringos_lease, ("POST",)),
         r("/engineeringos/tasks/{task_id}/cancel", engineeringos_cancel, ("POST",)), r("/engineeringos/tasks/{task_id}/reconcile", engineeringos_reconcile, ("POST",)),
         r("/engineeringos/tasks/{task_id}/events", engineeringos_event, ("GET", "POST")), r("/engineeringos/tasks/{task_id}/evidence", engineeringos_evidence, ("POST",)),

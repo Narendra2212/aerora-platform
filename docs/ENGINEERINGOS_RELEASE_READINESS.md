@@ -7,6 +7,7 @@
 | Persistent task/lease/event/review foundation | Implemented | Additive Store tables, app-lifecycle monitor, task lease/dependency/conflict checks, safe cancellation and human UNKNOWN reconciliation. |
 | Evidence integrity | Implemented, partial | Review decisions validate existing Aerora evidence records and current SHA-256; no separate artifact lineage registry. |
 | Agent registry | Implemented, runtime unverified | 51 prompt definitions plus six in-app roles; no live Claude Code agent session has verified execution. |
+| Specialist identity boundary | Implemented; manual runtime setup required | Administrator-issued tokens are hashed, revocable and bound to one registry agent. Specialist task writes reject the shared CTO token. The CTO does not yet pass scoped tokens into spawned subagents. |
 | Supervisor, workflow and API tests | Unit and API tested | Covers connector state in the overview and per-task event history; the CTO MCP wrappers for status/tasks/detail/events are statically validated and unit tested. |
 | Workflow task DAG plans | Implemented; workflow execution not implemented | Two versioned templates create persistent plans; tool calls and agent delegation are not started. |
 | Root full regression | Passed | `python -m pytest -q`: 121 passed in 158.47 seconds after the Phase B dashboard/API and read-only CTO MCP updates. |

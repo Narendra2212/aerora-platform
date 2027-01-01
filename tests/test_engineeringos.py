@@ -94,6 +94,19 @@ def test_registry_reports_prompt_presence_separately_from_runtime(store):
     assert all(not agent["runtime_verified"] for agent in registry["agents"])
 
 
+def test_specialist_tokens_are_person_issued_hashed_and_revocable(store):
+    sv = EngineeringSupervisor(store)
+    with pytest.raises(RuleError, match="Only a person"):
+        sv.issue_agent_token("agent:aerora-cto", "independent-verifier")
+    issued = sv.issue_agent_token("human:test", "independent-verifier")
+    assert sv.agent_for_token(issued["token"]) == "independent-verifier"
+    listing = sv.list_agent_tokens("human:test")
+    assert issued["token"] not in str(listing)
+    assert listing[0]["token_id"] == issued["token_id"]
+    assert sv.revoke_agent_token("human:test", issued["token_id"])["revoked"]
+    assert sv.agent_for_token(issued["token"]) is None
+
+
 def test_cancellation_is_requested_for_active_lease(store):
     sv = EngineeringSupervisor(store)
     task = create(sv)

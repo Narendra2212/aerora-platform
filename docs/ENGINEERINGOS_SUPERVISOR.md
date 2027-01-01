@@ -19,11 +19,15 @@ Implemented operations:
 - Run a monitor loop inside Aerora's application lifecycle; persist its heartbeat and state and alert on expired leases or dependency blocks.
 - Run the monitor as a separate process with `aerora-supervisor --workspace <repository>`. It uses the same Aerora database as the desktop app, and an OS file lock ensures only one monitor ticks that database at a time. The desktop monitor waits in standby and takes over if the standalone process exits.
 - Expose read-only CTO MCP tools for EngineeringOS status, task lists, individual tasks and per-task event history. These call Aerora's authenticated API; they do not grant a specialist identity or mutation capability.
+- Let an Aerora administrator issue and revoke high-entropy, agent-bound tokens. Tokens are stored as hashes, their identity cannot be overridden by `X-Agent`, and the shared CTO token cannot claim specialist tasks.
+- Expose specialist MCP tools for task claim, heartbeat, lifecycle events and evidence attachment. Each write requires the specialist's own issued token and is checked against task ownership.
 - Show the agent registry, workflow runs, task dependency links, review queue, attached evidence, event history and current Hub connector states in the existing AI Agents page.
 
-The standalone monitor can outlive the desktop app when launched as a separate process. Production auto-start and restart policy still need to be configured in the host's service manager. Workflow launch creates task plans but does not invoke specialist agents or connectors. Agent/model budget accounting, adapter event identity, connector mutation reconciliation, and automated worker delegation remain outstanding. Evidence hashes are checked against current Aerora evidence records; there is no separate artifact registry or revision lineage model yet.
+The standalone monitor can outlive the desktop app when launched as a separate process. Production auto-start and restart policy still need to be configured in the host's service manager. Person-issued tokens provide a safe identity boundary for manually launched specialist sessions, but the CTO's `Agent` subagent launch does not provision or pass those tokens. Workflow launch creates task plans but does not invoke specialist agents or connectors. Agent/model budget accounting, connector mutation reconciliation, and automated worker delegation remain outstanding. Evidence hashes are checked against current Aerora evidence records; there is no separate artifact registry or revision lineage model yet.
 
 For a local run, install the project and start `aerora-supervisor --workspace <repository>`. Keep it running in a service manager if monitoring must resume automatically after a machine restart. The desktop app remains a standby monitor and takes over after the daemon releases its database lock.
+
+An administrator can issue a scoped token from AI Agents. The raw token is displayed once. Pass it as `AERORA_TOKEN` when launching that agent's Claude Code session; the shared `.mcp.json` configuration then uses the bound identity. Never put the token in Git, task text or audit notes. Revoke it from AI Agents if it is lost. Task mutation tools reject the shared CTO token.
 
 ## API
 
@@ -45,6 +49,9 @@ All routes use the existing API authentication and audit model:
 | `POST /api/engineeringos/reviews` | Assign an independent reviewer. |
 | `POST /api/engineeringos/reviews/{review_id}/decide` | Assigned reviewer records a review result. |
 | `GET /api/engineeringos/agents` | Read the 51-definition manifest and six in-app runtime roles, without claiming prompt definitions are runtime-verified. |
+| `GET /api/engineeringos/agents/tokens` | Administrator-only list of specialist token IDs and status; token secrets are never returned. |
+| `POST /api/engineeringos/agents/{agent}/token` | Administrator-only one-time issue of an agent-bound specialist token. |
+| `DELETE /api/engineeringos/agents/tokens/{token_id}` | Administrator-only token revocation. |
 | `GET /api/engineeringos/workflow-templates` | Read the two versioned workflow templates. |
 | `GET, POST /api/engineeringos/workflows` | List workflow runs or instantiate a dependency task plan from supplied inputs and baseline. |
 | `GET /api/engineeringos/workflows/{workflow_id}` | Read one workflow run. |

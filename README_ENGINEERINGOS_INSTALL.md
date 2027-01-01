@@ -35,8 +35,12 @@ claude --agent aerora-cto
 python scripts/engineering_agent_monitor.py --report
 ```
 
+To run the persistent task monitor outside the desktop application's lifetime, install the project and start `aerora-supervisor --workspace <repository>`. Configure your OS service manager if it must start after reboot. The desktop monitor waits on the same database lock and takes over when the standalone process exits.
+
+An Aerora administrator can issue an agent-bound task token on the AI Agents page. It is shown once. Set `AERORA_TOKEN` to that value before launching a specialist session; task claim, heartbeat, event and evidence tools then act as that agent. The global CTO token cannot claim specialist tasks. Revoke a token on the AI Agents page if it is lost. The CTO's automatic subagent launch does not yet pass scoped tokens to children.
+
 ## Important runtime distinction
-This pack provides role prompts and Claude Code lifecycle hooks. It does **not** itself implement a persistent always-on AI supervisor inside Aerora. The event logger records hook metadata only; the CTO must inspect events and Aerora records during an active session. The next code milestone is the persistent `EngineeringSupervisor` service integrated with Aerora's existing `Agents`, `Hub`, `Store`, `Services` and UI.
+The pack provides role prompts and Claude Code lifecycle hooks. Aerora now also provides a persistent task monitor and a separate supervisor command. The event logger records hook metadata only. Specialist task records can use agent-bound tokens, while automatic workflow delegation and scoped-token provisioning to CTO-spawned children remain unimplemented.
 
 ## MCP connection strategy
 Use the single `aerora` MCP gateway from `.mcp.json`. Register new tool servers as Aerora connectors, and route them through `Hub` approvals and audit. Do not expose write-capable engineering MCPs directly to Claude Code as a shortcut.

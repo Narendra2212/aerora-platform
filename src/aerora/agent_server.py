@@ -32,9 +32,10 @@ def _call(method, path, body=None, params=None):
     if not info_file.exists():
         raise ToolError("The Aerora app is not running. Ask the user to open it.")
     info = json.loads(info_file.read_text(encoding="utf-8"))
+    token = os.environ.get("AERORA_TOKEN") or info["token"]
     try:
         res = httpx.request(method, f"http://127.0.0.1:{info['port']}/api{path}", json=body, params=params, timeout=1900, trust_env=False,
-                            headers={"Authorization": f"Bearer {info['token']}", "X-Agent": os.environ.get("AERORA_AGENT_NAME", "claude")})
+                            headers={"Authorization": f"Bearer {token}", "X-Agent": os.environ.get("AERORA_AGENT_NAME", "claude")})
     except httpx.ConnectError:
         raise ToolError("The Aerora app is not running. Ask the user to open it.") from None
     return _answer(res)
@@ -327,6 +328,30 @@ def engineeringos_task(task_id: str) -> str:
 def engineeringos_task_events(task_id: str) -> str:
     """Read the complete persisted event history for one EngineeringOS task."""
     return _call("GET", f"/engineeringos/tasks/{task_id}/events")
+
+
+@server.tool()
+def engineeringos_claim_task(task_id: str, lease_seconds: int = 300) -> str:
+    """Claim a task assigned to this person-issued specialist identity and start its bounded lease."""
+    return _call("POST", f"/engineeringos/tasks/{task_id}/lease", {"lease_seconds": lease_seconds})
+
+
+@server.tool()
+def engineeringos_heartbeat_task(task_id: str) -> str:
+    """Heartbeat a task lease owned by this person-issued specialist identity."""
+    return _call("POST", f"/engineeringos/tasks/{task_id}/lease", {"heartbeat": True})
+
+
+@server.tool()
+def engineeringos_report_task_event(task_id: str, event_id: str, event_type: str, payload: dict | None = None) -> str:
+    """Record a lifecycle event for a task owned by this specialist identity."""
+    return _call("POST", f"/engineeringos/tasks/{task_id}/events", {"event_id": event_id, "event_type": event_type, "payload": payload or {}})
+
+
+@server.tool()
+def engineeringos_attach_task_evidence(task_id: str, evidence_ref: str, role: str = "output") -> str:
+    """Attach an existing Aerora evidence record to a task owned by this specialist identity."""
+    return _call("POST", f"/engineeringos/tasks/{task_id}/evidence", {"evidence_ref": evidence_ref, "role": role})
 
 
 def main():

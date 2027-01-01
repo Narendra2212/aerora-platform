@@ -16,6 +16,10 @@ tools:
   - mcp__aerora__list_connector_tools
   - mcp__aerora__call_connector
   - mcp__aerora__get_run
+  - mcp__aerora__engineeringos_claim_task
+  - mcp__aerora__engineeringos_heartbeat_task
+  - mcp__aerora__engineeringos_report_task_event
+  - mcp__aerora__engineeringos_attach_task_evidence
 disallowedTools:
 ---
 
