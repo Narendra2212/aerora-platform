@@ -44,3 +44,24 @@ def test_every_page_has_data(app):
         assert c.get("/api/items/NO-1").status_code == 404
         assert c.post("/api/items", json={"kind": "task"}).status_code == 404
         assert c.post("/api/items", json=[1]).status_code == 400
+
+
+def test_engineeringos_registry_and_workflow_api(app, store):
+    with TestClient(app, base_url="http://127.0.0.1:8000") as c:
+        c.get("/?t=ui-token")
+        registry = c.get("/api/engineeringos/agents").json()
+        assert registry["agent_count"] == 51 and len(registry["in_app_roles"]) == 6
+        templates = c.get("/api/engineeringos/workflow-templates").json()
+        template = templates[0]
+        payload = {"template_id": template["id"], "human_owner": "human:test", "baseline": {"commit": "abc123"},
+                   "inputs": {name: f"fixture-{name}" for name in template["required_inputs"]}}
+        response = c.post("/api/engineeringos/workflows", json=payload)
+        assert response.status_code == 200
+        run = response.json()
+        assert len(run["task_ids"]) == len(template["steps"])
+        evidence = store.add_evidence("human:test", "log.csv", "Workflow source evidence")
+        task_id = run["task_ids"][0]
+        attached = c.post(f"/api/engineeringos/tasks/{task_id}/evidence", json={"evidence_ref": evidence["ref"]})
+        assert attached.status_code == 200
+        assert c.get(f"/api/engineeringos/tasks/{task_id}").json()["evidence"][0]["evidence_ref"] == evidence["ref"]
+        assert c.get("/api/engineeringos/workflows/" + run["id"]).json()["id"] == run["id"]

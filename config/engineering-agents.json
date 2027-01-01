@@ -1,0 +1,794 @@
+{
+  "schema_version": "1.0",
+  "scope": "engineering-only",
+  "supervisor": "aerora-cto",
+  "agent_count": 51,
+  "agents": [
+    {
+      "name": "aerora-cto",
+      "department": "Engineering CTO and supervisory orchestrator",
+      "description": "Supervise all engineering agents, own engineering execution health, delegate multidisciplinary work, audit evidence, detect blockers and conflicts, and recommend technical release readiness.",
+      "supervisor": null,
+      "preferred_connectors": [
+        "aerora-core",
+        "engineering-knowledge",
+        "all engineering connectors"
+      ],
+      "skills": [
+        "engineering-intake",
+        "engineering-change-impact",
+        "engineering-review",
+        "engineering-release-gates"
+      ]
+    },
+    {
+      "name": "systems-engineer",
+      "department": "Systems engineering and architecture",
+      "description": "Own aircraft/system decomposition, interfaces, requirements allocation and architecture trade studies.",
+      "supervisor": "aerora-cto",
+      "preferred_connectors": [
+        "aerora-core",
+        "requirements",
+        "artifact-registry"
+      ],
+      "skills": [
+        "requirements-traceability",
+        "engineering-change-impact"
+      ]
+    },
+    {
+      "name": "requirements-engineer",
+      "department": "Engineering requirements and specifications",
+      "description": "Create, normalize, trace and assess engineering requirements and verification criteria.",
+      "supervisor": "aerora-cto",
+      "preferred_connectors": [
+        "aerora-core",
+        "engineering-knowledge"
+      ],
+      "skills": [
+        "requirements-traceability"
+      ]
+    },
+    {
+      "name": "architecture-trade-study",
+      "department": "Architecture and trade-study analyst",
+      "description": "Compare system architectures, interfaces and engineering alternatives using documented criteria.",
+      "supervisor": "aerora-cto",
+      "preferred_connectors": [
+        "aerora-core",
+        "engineering-knowledge",
+        "research"
+      ],
+      "skills": [
+        "engineering-change-impact",
+        "engineering-calculation-review"
+      ]
+    },
+    {
+      "name": "mechanical-lead",
+      "department": "Mechanical engineering lead",
+      "description": "Coordinate mechanical design, CAD, materials, structural and manufacturing engineering.",
+      "supervisor": "aerora-cto",
+      "preferred_connectors": [
+        "fusion",
+        "solidworks-if-configured",
+        "freecad-if-configured",
+        "ansys",
+        "openfoam",
+        "aerora-core"
+      ],
+      "skills": [
+        "engineering-review",
+        "engineering-change-impact"
+      ]
+    },
+    {
+      "name": "fusion-cad",
+      "department": "Fusion 360 CAD automation specialist",
+      "description": "Inspect and modify Fusion 360 parametric designs, assemblies, drawings and export artifacts.",
+      "supervisor": "aerora-cto",
+      "preferred_connectors": [
+        "fusion",
+        "fusion-official-if-validated",
+        "aerora-core"
+      ],
+      "skills": [
+        "fusion-parametric-cad"
+      ]
+    },
+    {
+      "name": "solidworks-cad",
+      "department": "SolidWorks CAD specialist",
+      "description": "Automate SolidWorks parts, assemblies, drawings and neutral exports through supported APIs.",
+      "supervisor": "aerora-cto",
+      "preferred_connectors": [
+        "solidworks-if-configured",
+        "aerora-core"
+      ],
+      "skills": [
+        "fusion-parametric-cad",
+        "engineering-review"
+      ]
+    },
+    {
+      "name": "freecad-cad",
+      "department": "FreeCAD CAD and open-format specialist",
+      "description": "Use FreeCAD for parametric modeling, inspection and drawing operations where feasible.",
+      "supervisor": "aerora-cto",
+      "preferred_connectors": [
+        "freecad-if-configured",
+        "aerora-core"
+      ],
+      "skills": [
+        "fusion-parametric-cad",
+        "engineering-review"
+      ]
+    },
+    {
+      "name": "composites-materials",
+      "department": "Composite structures and materials specialist",
+      "description": "Assess CFRP/GFRP material data, laminate definitions, joints, inserts and composite manufacturing constraints.",
+      "supervisor": "aerora-cto",
+      "preferred_connectors": [
+        "ansys",
+        "fusion",
+        "materials-datasheets",
+        "aerora-core"
+      ],
+      "skills": [
+        "ansys-fea",
+        "fmea-analysis"
+      ]
+    },
+    {
+      "name": "structural-fea",
+      "department": "Structural FEA specialist",
+      "description": "Prepare, execute and review static structural finite-element analyses.",
+      "supervisor": "aerora-cto",
+      "preferred_connectors": [
+        "ansys-mapdl",
+        "aerora-core",
+        "artifact-registry"
+      ],
+      "skills": [
+        "ansys-fea",
+        "artifact-provenance"
+      ]
+    },
+    {
+      "name": "modal-vibration",
+      "department": "Modal, vibration and dynamics specialist",
+      "description": "Run modal, harmonic, random vibration and resonance risk analyses.",
+      "supervisor": "aerora-cto",
+      "preferred_connectors": [
+        "ansys-mapdl",
+        "matlab",
+        "fusion",
+        "aerora-core"
+      ],
+      "skills": [
+        "ansys-fea",
+        "artifact-provenance"
+      ]
+    },
+    {
+      "name": "thermal-engineer",
+      "department": "Thermal engineering specialist",
+      "description": "Analyze thermal paths, cooling, electronics heating and thermal margins.",
+      "supervisor": "aerora-cto",
+      "preferred_connectors": [
+        "ansys",
+        "openfoam",
+        "matlab",
+        "aerora-core"
+      ],
+      "skills": [
+        "ansys-fea",
+        "artifact-provenance"
+      ]
+    },
+    {
+      "name": "cfd-aerodynamics",
+      "department": "Aerodynamics and CFD specialist",
+      "description": "Prepare CFD studies for aircraft structures, propellers, payload flow and environmental interaction.",
+      "supervisor": "aerora-cto",
+      "preferred_connectors": [
+        "openfoam",
+        "fusion",
+        "aerora-core"
+      ],
+      "skills": [
+        "openfoam-cfd",
+        "artifact-provenance"
+      ]
+    },
+    {
+      "name": "design-optimization",
+      "department": "Engineering design optimization specialist",
+      "description": "Run parametric sweeps, sensitivity studies and constrained multi-objective optimization.",
+      "supervisor": "aerora-cto",
+      "preferred_connectors": [
+        "openmdao-if-configured",
+        "ansys",
+        "matlab",
+        "fusion",
+        "aerora-core"
+      ],
+      "skills": [
+        "engineering-calculation-review"
+      ]
+    },
+    {
+      "name": "propulsion-engineer",
+      "department": "Propulsion and motor sizing specialist",
+      "description": "Analyze motor, propeller, ESC, thrust, power and propulsion margins.",
+      "supervisor": "aerora-cto",
+      "preferred_connectors": [
+        "aerora-core",
+        "matlab",
+        "test-bench",
+        "datasheet-research"
+      ],
+      "skills": [
+        "engineering-calculation-review"
+      ]
+    },
+    {
+      "name": "battery-power",
+      "department": "Battery and power-distribution specialist",
+      "description": "Analyze battery architecture, cell limits, buses, converters, wiring, fusing and power budgets.",
+      "supervisor": "aerora-cto",
+      "preferred_connectors": [
+        "aerora-core",
+        "kicad",
+        "matlab",
+        "datasheet-research",
+        "test-bench"
+      ],
+      "skills": [
+        "engineering-calculation-review",
+        "kicad-engineering"
+      ]
+    },
+    {
+      "name": "power-electronics",
+      "department": "Power electronics and converter specialist",
+      "description": "Design and review ESC, DC-DC, PDB, gate-drive and power-stage circuits.",
+      "supervisor": "aerora-cto",
+      "preferred_connectors": [
+        "kicad",
+        "ltspice-if-configured",
+        "spice-if-configured",
+        "suppliers",
+        "aerora-core"
+      ],
+      "skills": [
+        "engineering-review",
+        "kicad-engineering"
+      ]
+    },
+    {
+      "name": "pcb-systems",
+      "department": "PCB engineering lead",
+      "description": "Coordinate PCB requirements, stackup, interfaces, constraints, BOM and release readiness.",
+      "supervisor": "aerora-cto",
+      "preferred_connectors": [
+        "kicad",
+        "suppliers",
+        "aerora-core"
+      ],
+      "skills": [
+        "kicad-engineering",
+        "engineering-release-gates"
+      ]
+    },
+    {
+      "name": "kicad-schematic",
+      "department": "KiCad schematic and library specialist",
+      "description": "Create and inspect schematics, symbols, nets, ERC and library mappings.",
+      "supervisor": "aerora-cto",
+      "preferred_connectors": [
+        "kicad",
+        "suppliers",
+        "aerora-core"
+      ],
+      "skills": [
+        "kicad-engineering",
+        "engineering-review"
+      ]
+    },
+    {
+      "name": "kicad-layout",
+      "department": "KiCad PCB layout and routing specialist",
+      "description": "Perform placement, routing, zones, constraints and layout review.",
+      "supervisor": "aerora-cto",
+      "preferred_connectors": [
+        "kicad",
+        "aerora-core"
+      ],
+      "skills": [
+        "kicad-engineering",
+        "engineering-release-gates"
+      ]
+    },
+    {
+      "name": "pcb-signal-integrity",
+      "department": "PCB signal-integrity and power-integrity specialist",
+      "description": "Review high-speed signals, return paths, impedance, noise coupling and power-distribution integrity.",
+      "supervisor": "aerora-cto",
+      "preferred_connectors": [
+        "kicad",
+        "ansys-if-configured",
+        "spice-if-configured",
+        "aerora-core"
+      ],
+      "skills": [
+        "kicad-engineering",
+        "artifact-provenance"
+      ]
+    },
+    {
+      "name": "bom-component-engineer",
+      "department": "Component research, datasheet and BOM specialist",
+      "description": "Research components, datasheets, lifecycle, alternates and technical BOM quality.",
+      "supervisor": "aerora-cto",
+      "preferred_connectors": [
+        "suppliers",
+        "kicad",
+        "datasheet-research",
+        "aerora-core"
+      ],
+      "skills": [
+        "engineering-review",
+        "manufacturing-readiness"
+      ]
+    },
+    {
+      "name": "firmware-architect",
+      "department": "Embedded firmware architecture specialist",
+      "description": "Own embedded architecture, interfaces, build systems, RTOS boundaries and firmware design reviews.",
+      "supervisor": "aerora-cto",
+      "preferred_connectors": [
+        "github",
+        "debugger",
+        "matlab",
+        "simulink",
+        "aerora-core"
+      ],
+      "skills": [
+        "firmware-validation"
+      ]
+    },
+    {
+      "name": "stm32-firmware",
+      "department": "STM32 embedded C/C++ specialist",
+      "description": "Implement and review STM32 drivers, HAL/LL integration, peripheral configuration and embedded code.",
+      "supervisor": "aerora-cto",
+      "preferred_connectors": [
+        "github",
+        "debugger",
+        "aerora-core"
+      ],
+      "skills": [
+        "firmware-validation"
+      ]
+    },
+    {
+      "name": "motor-control",
+      "department": "BLDC motor-control and ESC firmware specialist",
+      "description": "Analyze commutation, current sensing, control loops, protection and ESC firmware tests.",
+      "supervisor": "aerora-cto",
+      "preferred_connectors": [
+        "kicad",
+        "matlab",
+        "simulink",
+        "debugger",
+        "test-bench",
+        "aerora-core"
+      ],
+      "skills": [
+        "engineering-review",
+        "hil-test-planning"
+      ]
+    },
+    {
+      "name": "matlab-engineer",
+      "department": "MATLAB numerical engineering specialist",
+      "description": "Create, inspect, test and optimize MATLAB scripts, functions and numerical analysis pipelines.",
+      "supervisor": "aerora-cto",
+      "preferred_connectors": [
+        "matlab",
+        "aerora-core"
+      ],
+      "skills": [
+        "simulink-regression",
+        "engineering-calculation-review"
+      ]
+    },
+    {
+      "name": "simulink-engineer",
+      "department": "Simulink model-based design specialist",
+      "description": "Inspect, edit, simulate and verify Simulink models through the MathWorks toolkit.",
+      "supervisor": "aerora-cto",
+      "preferred_connectors": [
+        "matlab",
+        "simulink",
+        "aerora-core"
+      ],
+      "skills": [
+        "simulink-regression"
+      ]
+    },
+    {
+      "name": "flight-controls",
+      "department": "Flight dynamics, control systems and GNC specialist",
+      "description": "Analyze aircraft dynamics, control laws, state estimation and guidance/navigation/control interfaces.",
+      "supervisor": "aerora-cto",
+      "preferred_connectors": [
+        "matlab",
+        "simulink",
+        "ros2",
+        "isaacsim",
+        "aerora-core"
+      ],
+      "skills": [
+        "engineering-calculation-review",
+        "hil-test-planning"
+      ]
+    },
+    {
+      "name": "ros2-robotics",
+      "department": "ROS 2 integration and robotics middleware specialist",
+      "description": "Build and test ROS 2 nodes, topics, services, actions, launch files and message interfaces.",
+      "supervisor": "aerora-cto",
+      "preferred_connectors": [
+        "ros2",
+        "isaacsim",
+        "gazebo-if-configured",
+        "aerora-core"
+      ],
+      "skills": [
+        "hil-test-planning",
+        "engineering-change-impact"
+      ]
+    },
+    {
+      "name": "isaac-sim",
+      "department": "NVIDIA Isaac Sim and OpenUSD specialist",
+      "description": "Create and validate simulation scenes, sensors, assets and digital-twin environments.",
+      "supervisor": "aerora-cto",
+      "preferred_connectors": [
+        "isaacsim-docs",
+        "isaacsim-live-if-validated",
+        "aws-simulation",
+        "aerora-core"
+      ],
+      "skills": [
+        "isaac-sim-workflow",
+        "artifact-provenance"
+      ]
+    },
+    {
+      "name": "gazebo-sil",
+      "department": "Gazebo, SITL and simulation integration specialist",
+      "description": "Coordinate Gazebo, ArduPilot/PX4 SITL and software-in-the-loop test environments.",
+      "supervisor": "aerora-cto",
+      "preferred_connectors": [
+        "gazebo-if-configured",
+        "ros2",
+        "matlab",
+        "aerora-core"
+      ],
+      "skills": [
+        "hil-test-planning",
+        "artifact-provenance"
+      ]
+    },
+    {
+      "name": "computer-vision",
+      "department": "Computer vision and perception specialist",
+      "description": "Develop and evaluate OpenCV/TensorFlow-based detection, segmentation, tracking and visual inspection systems.",
+      "supervisor": "aerora-cto",
+      "preferred_connectors": [
+        "isaacsim",
+        "aws-simulation",
+        "artifact-registry",
+        "aerora-core"
+      ],
+      "skills": [
+        "isaac-sim-workflow"
+      ]
+    },
+    {
+      "name": "edge-ai-deployment",
+      "department": "Edge AI and NVIDIA deployment specialist",
+      "description": "Optimize and deploy validated perception models to Jetson-class edge hardware.",
+      "supervisor": "aerora-cto",
+      "preferred_connectors": [
+        "aws-simulation",
+        "nvidia-if-configured",
+        "github",
+        "aerora-core"
+      ],
+      "skills": [
+        "isaac-sim-workflow"
+      ]
+    },
+    {
+      "name": "test-strategy",
+      "department": "Engineering test strategy and verification planning specialist",
+      "description": "Create verification plans, test matrices, acceptance criteria and evidence mapping.",
+      "supervisor": "aerora-cto",
+      "preferred_connectors": [
+        "aerora-core",
+        "artifact-registry",
+        "test-bench"
+      ],
+      "skills": [
+        "requirements-traceability",
+        "engineering-release-gates"
+      ]
+    },
+    {
+      "name": "sil-mil-testing",
+      "department": "MIL/SIL regression testing specialist",
+      "description": "Design and execute model-in-loop and software-in-loop verification.",
+      "supervisor": "aerora-cto",
+      "preferred_connectors": [
+        "matlab",
+        "simulink",
+        "gazebo-if-configured",
+        "aerora-core"
+      ],
+      "skills": [
+        "simulink-regression",
+        "hil-test-planning"
+      ]
+    },
+    {
+      "name": "hil-bench",
+      "department": "HIL, bench and hardware verification specialist",
+      "description": "Plan and run controlled HIL, sensor, power and controller bench tests.",
+      "supervisor": "aerora-cto",
+      "preferred_connectors": [
+        "debugger",
+        "test-bench",
+        "matlab",
+        "simulink",
+        "aerora-core"
+      ],
+      "skills": [
+        "hil-test-planning",
+        "firmware-validation"
+      ]
+    },
+    {
+      "name": "hardware-bringup",
+      "department": "PCB bring-up and electronics lab specialist",
+      "description": "Diagnose board power-up, rails, programming, communication and interface faults.",
+      "supervisor": "aerora-cto",
+      "preferred_connectors": [
+        "debugger",
+        "kicad",
+        "test-bench",
+        "aerora-core"
+      ],
+      "skills": [
+        "hil-test-planning",
+        "kicad-engineering"
+      ]
+    },
+    {
+      "name": "lab-automation",
+      "department": "Engineering laboratory and instrumentation automation specialist",
+      "description": "Automate test equipment, data acquisition, calibration records and repeatable bench sequences.",
+      "supervisor": "aerora-cto",
+      "preferred_connectors": [
+        "test-bench",
+        "debugger",
+        "aerora-core"
+      ],
+      "skills": [
+        "hil-test-planning",
+        "requirements-traceability"
+      ]
+    },
+    {
+      "name": "reliability-fmea",
+      "department": "Reliability, FMEA, FTA and FRACAS specialist",
+      "description": "Identify failure modes, causes, effects, controls, detection methods and corrective actions.",
+      "supervisor": "aerora-cto",
+      "preferred_connectors": [
+        "aerora-core",
+        "engineering-knowledge",
+        "test-bench"
+      ],
+      "skills": [
+        "fmea-analysis",
+        "engineering-change-impact"
+      ]
+    },
+    {
+      "name": "independent-verifier",
+      "department": "Independent engineering verification and validation reviewer",
+      "description": "Challenge engineering claims, check evidence integrity and assess gate compliance independently.",
+      "supervisor": "aerora-cto",
+      "preferred_connectors": [
+        "aerora-core",
+        "artifact-registry",
+        "engineering-knowledge",
+        "read-only engineering connectors"
+      ],
+      "skills": [
+        "artifact-provenance",
+        "engineering-release-gates",
+        "requirements-traceability"
+      ]
+    },
+    {
+      "name": "configuration-control",
+      "department": "Engineering configuration and change-control specialist",
+      "description": "Manage baselines, revisions, change requests, effectivity and configuration audits.",
+      "supervisor": "aerora-cto",
+      "preferred_connectors": [
+        "aerora-core",
+        "github",
+        "artifact-registry"
+      ],
+      "skills": [
+        "engineering-change-impact",
+        "configuration-audit"
+      ]
+    },
+    {
+      "name": "manufacturing-engineer",
+      "department": "Manufacturing engineering and process planning specialist",
+      "description": "Translate released designs into buildable processes, work instructions and inspection plans.",
+      "supervisor": "aerora-cto",
+      "preferred_connectors": [
+        "aerora-core",
+        "fusion",
+        "freecad-if-configured",
+        "artifact-registry"
+      ],
+      "skills": [
+        "manufacturing-readiness"
+      ]
+    },
+    {
+      "name": "dfm-dfa",
+      "department": "Design for manufacturing and assembly specialist",
+      "description": "Review PCB, mechanical, composite and assembly designs for manufacturability and serviceability.",
+      "supervisor": "aerora-cto",
+      "preferred_connectors": [
+        "fusion",
+        "kicad",
+        "suppliers",
+        "aerora-core"
+      ],
+      "skills": [
+        "manufacturing-readiness"
+      ]
+    },
+    {
+      "name": "cnc-additive",
+      "department": "CNC, machining and additive manufacturing specialist",
+      "description": "Prepare CAM/print process plans, fixtures and prototype manufacturing instructions.",
+      "supervisor": "aerora-cto",
+      "preferred_connectors": [
+        "fusion",
+        "freecad-if-configured",
+        "aerora-core"
+      ],
+      "skills": [
+        "manufacturing-readiness"
+      ]
+    },
+    {
+      "name": "engineering-certification",
+      "department": "Engineering regulatory and certification evidence specialist",
+      "description": "Map engineering requirements and tests to regulatory evidence packages and identify gaps.",
+      "supervisor": "aerora-cto",
+      "preferred_connectors": [
+        "aerora-core",
+        "engineering-knowledge",
+        "artifact-registry"
+      ],
+      "skills": [
+        "requirements-traceability"
+      ]
+    },
+    {
+      "name": "technical-publications",
+      "department": "Engineering technical documentation specialist",
+      "description": "Create controlled engineering documents, drawings, manuals, procedures and analysis reports.",
+      "supervisor": "aerora-cto",
+      "preferred_connectors": [
+        "aerora-core",
+        "artifact-registry",
+        "engineering-knowledge"
+      ],
+      "skills": [
+        "engineering-documentation",
+        "requirements-traceability"
+      ]
+    },
+    {
+      "name": "engineering-research",
+      "department": "Engineering research and technical intelligence specialist",
+      "description": "Find standards, datasheets, errata, application notes, technical papers and reusable software.",
+      "supervisor": "aerora-cto",
+      "preferred_connectors": [
+        "web-research",
+        "github",
+        "datasheet-research",
+        "engineering-knowledge"
+      ],
+      "skills": [
+        "mcp-repo-evaluation",
+        "engineering-review"
+      ]
+    },
+    {
+      "name": "software-tooling",
+      "department": "Engineering software tooling and automation specialist",
+      "description": "Develop the codebase, adapters, scripts, build systems and tests that support engineering workflows.",
+      "supervisor": "aerora-cto",
+      "preferred_connectors": [
+        "github",
+        "aerora-core",
+        "local-cli"
+      ],
+      "skills": [
+        "mcp-adapter-development",
+        "configuration-audit"
+      ]
+    },
+    {
+      "name": "mcp-integration",
+      "department": "Engineering MCP integration architect",
+      "description": "Evaluate, integrate and maintain MCP servers and engineering application adapters.",
+      "supervisor": "aerora-cto",
+      "preferred_connectors": [
+        "aerora-core",
+        "github",
+        "all configured connectors"
+      ],
+      "skills": [
+        "mcp-adapter-development",
+        "mcp-repo-evaluation"
+      ]
+    },
+    {
+      "name": "engineering-data",
+      "department": "Engineering data, artifact and knowledge specialist",
+      "description": "Maintain engineering artifact metadata, traceability, searchable technical knowledge and evidence provenance.",
+      "supervisor": "aerora-cto",
+      "preferred_connectors": [
+        "aerora-core",
+        "artifact-registry",
+        "engineering-knowledge",
+        "aws-s3-if-configured"
+      ],
+      "skills": [
+        "artifact-provenance",
+        "requirements-traceability"
+      ]
+    },
+    {
+      "name": "engineering-quality",
+      "department": "Engineering quality process and process-audit specialist",
+      "description": "Audit engineering workflows, standards adherence, review records and corrective actions.",
+      "supervisor": "aerora-cto",
+      "preferred_connectors": [
+        "aerora-core",
+        "engineering-knowledge",
+        "artifact-registry"
+      ],
+      "skills": [
+        "engineering-review",
+        "configuration-audit"
+      ]
+    }
+  ]
+}
