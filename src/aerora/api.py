@@ -421,6 +421,8 @@ def create_app(store: Store, hub: Hub, ui_token: str, agent_token: str, port: in
         return sv.engineeringos.reconcile(who, req.path_params["task_id"], b.get("outcome"), b.get("evidence_ids", []), b.get("artifact_hashes", []), b.get("note", ""))
 
     async def engineeringos_event(req, who, b):
+        if req.method == "GET":
+            return sv.engineeringos.events(req.path_params["task_id"])
         return sv.engineeringos.ingest(who, req.path_params["task_id"], b.get("event_id"), b.get("event_type"), b.get("payload", {}), b.get("occurred_at"))
 
     async def engineeringos_evidence(req, who, b):
@@ -517,7 +519,7 @@ def create_app(store: Store, hub: Hub, ui_token: str, agent_token: str, port: in
         r("/engineeringos", engineeringos), r("/engineeringos/agents", engineeringos_agents), r("/engineeringos/tasks", engineeringos_tasks, ("GET", "POST")),
         r("/engineeringos/tasks/{task_id}", engineeringos_task), r("/engineeringos/tasks/{task_id}/lease", engineeringos_lease, ("POST",)),
         r("/engineeringos/tasks/{task_id}/cancel", engineeringos_cancel, ("POST",)), r("/engineeringos/tasks/{task_id}/reconcile", engineeringos_reconcile, ("POST",)),
-        r("/engineeringos/tasks/{task_id}/events", engineeringos_event, ("POST",)), r("/engineeringos/tasks/{task_id}/evidence", engineeringos_evidence, ("POST",)),
+        r("/engineeringos/tasks/{task_id}/events", engineeringos_event, ("GET", "POST")), r("/engineeringos/tasks/{task_id}/evidence", engineeringos_evidence, ("POST",)),
         r("/engineeringos/reviews", engineeringos_reviews, ("GET", "POST")),
         r("/engineeringos/reviews/{review_id:int}/decide", engineeringos_review_decide, ("POST",)),
         r("/engineeringos/workflow-templates", engineeringos_workflow_templates), r("/engineeringos/workflows", engineeringos_workflows, ("GET", "POST")),

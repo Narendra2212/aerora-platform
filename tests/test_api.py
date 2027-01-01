@@ -67,4 +67,7 @@ def test_engineeringos_registry_and_workflow_api(app, store):
         attached = c.post(f"/api/engineeringos/tasks/{task_id}/evidence", json={"evidence_ref": evidence["ref"]})
         assert attached.status_code == 200
         assert c.get(f"/api/engineeringos/tasks/{task_id}").json()["evidence"][0]["evidence_ref"] == evidence["ref"]
+        posted_event = c.post(f"/api/engineeringos/tasks/{task_id}/events", json={"event_id": "api-event-1", "event_type": "progress", "payload": {"note": "source inspected"}})
+        assert posted_event.status_code == 200
+        assert c.get(f"/api/engineeringos/tasks/{task_id}/events").json()[0]["event_id"] == "api-event-1"
         assert c.get("/api/engineeringos/workflows/" + run["id"]).json()["id"] == run["id"]
