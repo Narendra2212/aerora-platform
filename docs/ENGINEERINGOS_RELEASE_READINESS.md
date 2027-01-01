@@ -15,7 +15,7 @@
 | Isaac Sim scene test | Skipped | 1 skipped because the real simulator environment is not available. |
 | Always-on independent supervisor | Not implemented | The monitor runs inside Aerora's process and stops when Aerora closes; there is no independent daemon. |
 | Runtime MCP tool names and schema | Blocked / not verified | `claude mcp list` did not return a completed discovery result. |
-| Real-tool integrations | Blocked / not verified | No local tool/application health checks performed. |
+| Real-tool integrations | Partially inventoried; not verified | KiCad CLI 10.0.6 is installed. MATLAB, Ansys, OpenFOAM, ROS 2 and Isaac Sim commands were absent from PATH; Fusion was listed as installed but not running. No Aerora MCP handshake, license check or project tool call was completed. |
 | EngineeringOS dashboard | Implemented, partial | AI Agents page displays registry, workflow/review queues, dependency links, task baselines/contracts, event history, attached evidence and live Hub connector states. It is a task map rather than a graph canvas. |
 | Cross-domain workflows | Planned, not executed | Durable task plans exist for both vertical workflows; no solver, model, PCB, firmware or HIL step has executed. |
 

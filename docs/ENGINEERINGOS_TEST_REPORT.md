@@ -14,5 +14,6 @@
 | `python -m pytest -q tests/test_step1_v2.py` in `engines/simulation` | 1 skipped. The real Isaac Sim environment is not available for this test. |
 | `claude --version` | Reports Claude Code 2.1.358. |
 | `claude mcp list` | Did not complete during the check; live server health/tool discovery is unverified. |
+| `kicad-cli version` | Reports KiCad CLI 10.0.6. Other command availability is recorded in [ENGINEERINGOS_MCP_INTEGRATIONS.md](ENGINEERINGOS_MCP_INTEGRATIONS.md); command presence is not connector verification. |
 
 No hardware, real CAD/solver, MATLAB/Simulink, AWS worker, KiCad mutation or fabrication operation was performed. Mock tests are not represented as real-tool verification.
