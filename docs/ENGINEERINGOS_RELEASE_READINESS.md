@@ -16,7 +16,7 @@
 | Always-on independent supervisor | Not implemented | The monitor runs inside Aerora's process and stops when Aerora closes; there is no independent daemon. |
 | Runtime MCP tool names and schema | Blocked / not verified | `claude mcp list` did not return a completed discovery result. |
 | Real-tool integrations | Partially inventoried; not verified | KiCad CLI 10.0.6 is installed. MATLAB, Ansys, OpenFOAM, ROS 2 and Isaac Sim commands were absent from PATH; Fusion was listed as installed but not running. No Aerora MCP handshake, license check or project tool call was completed. |
-| EngineeringOS dashboard | Implemented, partial | AI Agents page displays registry, workflow/review queues, dependency links, task baselines/contracts, event history, attached evidence and live Hub connector states. It is a task map rather than a graph canvas. |
+| EngineeringOS dashboard | Implemented, partial | AI Agents page displays registry, workflow/review queues, an interactive keyboard-accessible dependency graph, task baselines/contracts, event history, attached evidence and live Hub connector states. |
 | Cross-domain workflows | Planned, not executed | Durable task plans exist for both vertical workflows; no solver, model, PCB, firmware or HIL step has executed. |
 
 This branch is an early foundation, not release ready. No connector, engineering analysis, fabrication output, hardware action or flight capability is certified by these changes.

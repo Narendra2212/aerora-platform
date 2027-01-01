@@ -167,6 +167,41 @@ async function securityPage() {
 
 /* ---- AI agents ---- */
 const dollars = (n) => `$${Number(n).toFixed(2)}`;
+function engineeringGraph(tasks) {
+  if (!tasks.length) return h("p", { className: "muted" }, "Create a workflow plan to see its dependency graph.");
+  const byId = new Map(tasks.map((task) => [task.id, task])), depths = new Map();
+  const depthOf = (task, path = new Set()) => {
+    if (depths.has(task.id)) return depths.get(task.id);
+    if (path.has(task.id)) return 0;
+    const next = new Set(path).add(task.id);
+    const depth = task.dependencies.reduce((value, id) => byId.has(id) ? Math.max(value, depthOf(byId.get(id), next) + 1) : value, 0);
+    depths.set(task.id, depth); return depth;
+  };
+  const levels = new Map();
+  for (const task of tasks) { const depth = depthOf(task); if (!levels.has(depth)) levels.set(depth, []); levels.get(depth).push(task); }
+  const positions = new Map(), gapX = 280, gapY = 118, nodeW = 236, nodeH = 84, maxDepth = Math.max(...levels.keys()), maxRows = Math.max(...[...levels.values()].map((items) => items.length));
+  for (const [depth, level] of levels) level.forEach((task, index) => positions.set(task.id, { x: 24 + depth * gapX, y: 24 + index * gapY }));
+  const width = 48 + (maxDepth + 1) * gapX, height = 48 + maxRows * gapY;
+  const make = (tag, attrs = {}, ...children) => { const el = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, value); el.append(...children); return el; };
+  const svg = make("svg", { viewBox: `0 0 ${width} ${height}`, width, height, role: "img", "aria-label": "Engineering task dependency graph" },
+    make("defs", {}, make("marker", { id: "engineering-arrow", viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 6, markerHeight: 6, orient: "auto-start-reverse" }, make("path", { d: "M 0 0 L 10 5 L 0 10 z", class: "engineering-edge-arrow" }))));
+  for (const task of tasks) for (const dependency of task.dependencies) {
+    const from = positions.get(dependency), to = positions.get(task.id); if (!from || !to) continue;
+    const x1 = from.x + nodeW, y1 = from.y + nodeH / 2, x2 = to.x, y2 = to.y + nodeH / 2, bend = Math.max(28, (x2 - x1) / 2);
+    svg.append(make("path", { d: `M ${x1} ${y1} C ${x1 + bend} ${y1}, ${x2 - bend} ${y2}, ${x2} ${y2}`, class: "engineering-edge", "marker-end": "url(#engineering-arrow)" }));
+  }
+  for (const task of tasks) {
+    const { x, y } = positions.get(task.id), node = make("g", { class: `engineering-node engineering-node-${task.status}`, role: "button", tabindex: "0", "aria-label": `${task.id}: ${task.objective}; ${words(task.status)}`, "data-task-id": task.id });
+    node.append(make("title", {}, document.createTextNode(`${task.id}: ${task.objective} (${words(task.status)})`)),
+      make("rect", { x, y, width: nodeW, height: nodeH, rx: 8 }),
+      make("text", { x: x + 12, y: y + 23, class: "engineering-node-title" }, document.createTextNode(`${task.id} · ${words(task.status)}`)),
+      make("text", { x: x + 12, y: y + 48, class: "engineering-node-objective" }, document.createTextNode(task.objective.length > 29 ? `${task.objective.slice(0, 28)}…` : task.objective)),
+      make("text", { x: x + 12, y: y + 68, class: "engineering-node-owner" }, document.createTextNode(task.accountable_agent)));
+    const openTask = () => { const details = document.getElementById(`engineering-task-${task.id}`); if (details) { details.open = true; details.scrollIntoView({ behavior: "smooth", block: "center" }); } };
+    node.addEventListener("click", openTask); node.addEventListener("keydown", (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openTask(); } }); svg.append(node);
+  }
+  return h("div", { className: "engineering-graph-scroll" }, svg);
+}
 async function agentsPage() {
   const a = await api("/agents"), s = a.settings, role = choose(Object.entries(a.roles).map(([k, r]) => [k, r.label]), "Agent"), task = h("textarea", { "aria-label": "Job" }), about = h("div");
   const eos = await api("/engineeringos");
@@ -184,11 +219,12 @@ async function agentsPage() {
       section("Create a workflow task plan", h("p", { className: "muted" }, "Supply exact revisions and the template's required inputs. This records a dependency plan; it does not start connectors or physical operations."),
         h("div", { className: "fields" }, labelled("Template", workflow), labelled("Human owner", owner), labelled("Exact source baseline (JSON)", baseline), labelled("Required inputs (JSON)", inputs)),
         action("Create workflow plan", async () => { try { const r = await api("/engineeringos/workflows", { template_id: workflow.value, human_owner: owner.value.trim(), baseline: JSON.parse(baseline.value || "{}"), inputs: JSON.parse(inputs.value || "{}") }); toast(`Created ${r.id} with ${r.task_ids.length} task records`); render(); } catch (err) { toast(err.message); } }, { className: "primary" })),
+      h("h3", {}, "Workflow dependency graph"), h("p", { className: "muted" }, "Select a task to open its baseline, contract, evidence and event history."), engineeringGraph(eos.tasks),
       h("h3", {}, "Task dependency map and evidence"), table(["Task", "Accountable agent", "State", "Owner", "Blocked by", "Details"], eos.tasks.map((t) => {
         const dependencies = t.dependencies.map((id) => { const dep = eos.tasks.find((item) => item.id === id); return dep ? `${id} (${words(dep.status)})` : id; });
         const events = eos.events.filter((event) => event.task_id === t.id);
         return [h("div", {}, h("b", {}, t.id), h("div", {}, t.objective)), t.accountable_agent, status(t.status), t.human_owner, dependencies.join(", ") || "None",
-          h("details", {}, h("summary", {}, "Inspect"), h("p", { className: "muted" }, `Revision ${t.revision}; lease ${t.lease_owner || "none"}; heartbeat ${when(t.heartbeat_at) || "not recorded"}.`),
+          h("details", { id: `engineering-task-${t.id}` }, h("summary", {}, "Inspect"), h("p", { className: "muted" }, `Revision ${t.revision}; lease ${t.lease_owner || "none"}; heartbeat ${when(t.heartbeat_at) || "not recorded"}.`),
             h("h4", {}, "Exact baseline"), h("pre", {}, JSON.stringify(t.baseline, null, 2)), h("h4", {}, "Task contract"), h("pre", {}, JSON.stringify(t.contract, null, 2)),
             h("h4", {}, "Attached evidence"), table(["Reference", "Role", "SHA-256", "Attached"], t.evidence.map((item) => [item.evidence_ref, item.role, item.sha256, when(item.attached_at)]), "No evidence attached."),
             h("h4", {}, "Event history"), table(["Time", "Event", "Actor", "Payload"], events.map((event) => [when(event.occurred_at), event.event_type, event.actor, JSON.stringify(event.payload)]), "No events recorded."))];
