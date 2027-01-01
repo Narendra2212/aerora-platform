@@ -9,7 +9,9 @@ import json
 import uuid
 import asyncio
 import math
+import os
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 from .errors import RuleError
 from .store import Store, is_human, now
@@ -30,9 +32,51 @@ def _dt(text):
 class EngineeringSupervisor:
     """Durable task leases, lifecycle events and independent review assignments."""
 
-    def __init__(self, store: Store, lease_seconds: int = 300, alert=None, poll_seconds: int = 20):
+    def __init__(self, store: Store, lease_seconds: int = 300, alert=None, poll_seconds: int = 20, standby: bool = False):
         self.store, self.lease_seconds = store, lease_seconds
         self.alert, self.poll_seconds, self._task = alert or (lambda priority, message: None), poll_seconds, None
+        self._process_lock, self.standby = None, standby
+
+    def _acquire_process_lock(self):
+        """Allow exactly one embedded or standalone monitor per SQLite database."""
+        db_path = self.store.db.execute("PRAGMA database_list").fetchone()[2]
+        if not db_path:
+            return True  # in-memory stores are isolated to this process
+        lock_path = Path(db_path + ".engineeringos.lock")
+        lock_path.parent.mkdir(parents=True, exist_ok=True)
+        handle = open(lock_path, "a+b")
+        try:
+            if os.name == "nt":
+                import msvcrt
+                handle.seek(0, os.SEEK_END)
+                if handle.tell() == 0:
+                    handle.write(b"\0")
+                    handle.flush()
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except (OSError, BlockingIOError):
+            handle.close()
+            return False
+        self._process_lock = handle
+        return True
+
+    def _release_process_lock(self):
+        handle, self._process_lock = self._process_lock, None
+        if not handle:
+            return
+        try:
+            if os.name == "nt":
+                import msvcrt
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+        finally:
+            handle.close()
 
     def registry(self):
         path = self.store.workspace / "config" / "engineering-agents.json"
@@ -502,12 +546,22 @@ class EngineeringSupervisor:
 
     async def start(self):
         if self._task and not self._task.done():
-            return
-        self.store.save_setting("engineeringos.supervisor", {"state": "running", "started_at": now(), "poll_seconds": self.poll_seconds})
+            return bool(self._process_lock)
+        if not self._acquire_process_lock():
+            if not self.standby:
+                return False
+        else:
+            self.store.save_setting("engineeringos.supervisor", {"state": "running", "started_at": now(), "poll_seconds": self.poll_seconds})
         self._task = asyncio.create_task(self._loop())
+        return bool(self._process_lock)
 
     async def _loop(self):
         while True:
+            if not self._process_lock:
+                if not self._acquire_process_lock():
+                    await asyncio.sleep(self.poll_seconds)
+                    continue
+                self.store.save_setting("engineeringos.supervisor", {"state": "running", "started_at": now(), "poll_seconds": self.poll_seconds})
             try:
                 self.tick()
                 self.store.save_setting("engineeringos.supervisor", {"state": "running", "heartbeat_at": now(), "poll_seconds": self.poll_seconds})
@@ -521,7 +575,9 @@ class EngineeringSupervisor:
         if task:
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
-        self.store.save_setting("engineeringos.supervisor", {"state": "stopped", "stopped_at": now()})
+        if self._process_lock:
+            self.store.save_setting("engineeringos.supervisor", {"state": "stopped", "stopped_at": now()})
+            self._release_process_lock()
 
     def overview(self):
         return {"tasks": self.list(), "events": self.events()[-100:], "reviews": self.reviews("queued"), "registry": self.registry(),

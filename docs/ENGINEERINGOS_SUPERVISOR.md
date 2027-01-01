@@ -17,10 +17,13 @@ Implemented operations:
 - Request safe cancellation and reconcile an `unknown` outcome with a human decision and evidence.
 - Persist and launch versioned task DAGs from two engineering workflow templates.
 - Run a monitor loop inside Aerora's application lifecycle; persist its heartbeat and state and alert on expired leases or dependency blocks.
+- Run the monitor as a separate process with `aerora-supervisor --workspace <repository>`. It uses the same Aerora database as the desktop app, and an OS file lock ensures only one monitor ticks that database at a time. The desktop monitor waits in standby and takes over if the standalone process exits.
 - Expose read-only CTO MCP tools for EngineeringOS status, task lists, individual tasks and per-task event history. These call Aerora's authenticated API; they do not grant a specialist identity or mutation capability.
 - Show the agent registry, workflow runs, task dependency links, review queue, attached evidence, event history and current Hub connector states in the existing AI Agents page.
 
-The monitor runs only while Aerora is running; it is not an independently supervised daemon. Workflow launch creates task plans but does not invoke specialist agents or connectors. Agent/model budget accounting, adapter event identity, connector mutation reconciliation, and automated worker delegation remain outstanding. Evidence hashes are checked against current Aerora evidence records; there is no separate artifact registry or revision lineage model yet.
+The standalone monitor can outlive the desktop app when launched as a separate process. Production auto-start and restart policy still need to be configured in the host's service manager. Workflow launch creates task plans but does not invoke specialist agents or connectors. Agent/model budget accounting, adapter event identity, connector mutation reconciliation, and automated worker delegation remain outstanding. Evidence hashes are checked against current Aerora evidence records; there is no separate artifact registry or revision lineage model yet.
+
+For a local run, install the project and start `aerora-supervisor --workspace <repository>`. Keep it running in a service manager if monitoring must resume automatically after a machine restart. The desktop app remains a standby monitor and takes over after the daemon releases its database lock.
 
 ## API
 
