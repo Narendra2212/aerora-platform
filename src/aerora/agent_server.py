@@ -305,6 +305,30 @@ def ai_agents() -> str:
     return _call("GET", "/agents")
 
 
+@server.tool()
+def engineeringos_status() -> str:
+    """Read the EngineeringOS supervisor state, registry, connector states, reviews and workflow plans."""
+    return _call("GET", "/engineeringos")
+
+
+@server.tool()
+def engineeringos_tasks() -> str:
+    """List persistent EngineeringOS tasks and their current state, owner, dependencies, baseline and evidence."""
+    return _call("GET", "/engineeringos/tasks")
+
+
+@server.tool()
+def engineeringos_task(task_id: str) -> str:
+    """Read one EngineeringOS task by ID."""
+    return _call("GET", f"/engineeringos/tasks/{task_id}")
+
+
+@server.tool()
+def engineeringos_task_events(task_id: str) -> str:
+    """Read the complete persisted event history for one EngineeringOS task."""
+    return _call("GET", f"/engineeringos/tasks/{task_id}/events")
+
+
 def main():
     server.run("stdio")
 

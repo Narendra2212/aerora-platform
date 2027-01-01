@@ -17,7 +17,8 @@ Implemented operations:
 - Request safe cancellation and reconcile an `unknown` outcome with a human decision and evidence.
 - Persist and launch versioned task DAGs from two engineering workflow templates.
 - Run a monitor loop inside Aerora's application lifecycle; persist its heartbeat and state and alert on expired leases or dependency blocks.
-- Show the agent registry, workflow runs, task queue, review queue and conflict notices in the existing AI Agents page.
+- Expose read-only CTO MCP tools for EngineeringOS status, task lists, individual tasks and per-task event history. These call Aerora's authenticated API; they do not grant a specialist identity or mutation capability.
+- Show the agent registry, workflow runs, task dependency links, review queue, attached evidence, event history and current Hub connector states in the existing AI Agents page.
 
 The monitor runs only while Aerora is running; it is not an independently supervised daemon. Workflow launch creates task plans but does not invoke specialist agents or connectors. Agent/model budget accounting, adapter event identity, connector mutation reconciliation, and automated worker delegation remain outstanding. Evidence hashes are checked against current Aerora evidence records; there is no separate artifact registry or revision lineage model yet.
 
@@ -27,12 +28,13 @@ All routes use the existing API authentication and audit model:
 
 | Method and route | Purpose |
 |---|---|
-| `GET /api/engineeringos` | Task counts, tasks, recent events, queued reviews; checks lease expiry. |
+| `GET /api/engineeringos` | Task counts, tasks, recent events, queued reviews and current Hub connector states. |
 | `GET /api/engineeringos/tasks` | List tasks. |
 | `POST /api/engineeringos/tasks` | Create a contract-bearing task. |
 | `GET /api/engineeringos/tasks/{task_id}` | Read one task. |
 | `POST /api/engineeringos/tasks/{task_id}/lease` | Claim or heartbeat a lease. |
 | `POST /api/engineeringos/tasks/{task_id}/events` | Ingest an idempotent lifecycle event. |
+| `GET /api/engineeringos/tasks/{task_id}/events` | Read the persisted event history for one task. |
 | `POST /api/engineeringos/tasks/{task_id}/evidence` | Attach a current Aerora evidence record and its hash to a task. |
 | `POST /api/engineeringos/tasks/{task_id}/cancel` | Cancel queued work or request safe cancellation of active work. |
 | `POST /api/engineeringos/tasks/{task_id}/reconcile` | Human reconciliation of an `unknown` outcome. |
