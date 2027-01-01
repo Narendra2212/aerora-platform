@@ -7,15 +7,15 @@
 | Persistent task/lease/event/review foundation | Implemented | Additive Store tables, app-lifecycle monitor, task lease/dependency/conflict checks, safe cancellation and human UNKNOWN reconciliation. |
 | Evidence integrity | Implemented, partial | Review decisions validate existing Aerora evidence records and current SHA-256; no separate artifact lineage registry. |
 | Agent registry | Implemented, runtime unverified | 51 prompt definitions plus six in-app roles; no live Claude Code agent session has verified execution. |
-| Supervisor, workflow and API tests | Unit and API tested | Phase B API coverage verifies connector state appears in EngineeringOS overview; root suite passed with 120 tests in 199.07 seconds. |
+| Supervisor, workflow and API tests | Unit and API tested | Covers connector state in the overview and per-task event history; the CTO MCP wrappers for status/tasks/detail/events are statically validated and unit tested. |
 | Workflow task DAG plans | Implemented; workflow execution not implemented | Two versioned templates create persistent plans; tool calls and agent delegation are not started. |
-| Root full regression | Passed | `python -m pytest -q`: 120 passed in 199.07 seconds after the Phase B dashboard/API update. |
+| Root full regression | Passed | `python -m pytest -q`: 121 passed in 158.47 seconds after the Phase B dashboard/API and read-only CTO MCP updates. |
 | KiCad tests | Passed | CI command: 1 passed. |
 | MATLAB tests | Passed | CI command: 114 passed. |
 | Isaac Sim scene test | Skipped | 1 skipped because the real simulator environment is not available. |
 | Always-on independent supervisor | Not implemented | The monitor runs inside Aerora's process and stops when Aerora closes; there is no independent daemon. |
 | Runtime MCP tool names and schema | Blocked / not verified | `claude mcp list` did not return a completed discovery result. |
-| Real-tool integrations | Blocked / not verified | No local tool/application health checks performed. |
+| Real-tool integrations | Partially inventoried; not verified | KiCad CLI 10.0.6 is installed. MATLAB, Ansys, OpenFOAM, ROS 2 and Isaac Sim commands were absent from PATH; Fusion was listed as installed but not running. No Aerora MCP handshake, license check or project tool call was completed. |
 | EngineeringOS dashboard | Implemented, partial | AI Agents page displays registry, workflow/review queues, dependency links, task baselines/contracts, event history, attached evidence and live Hub connector states. It is a task map rather than a graph canvas. |
 | Cross-domain workflows | Planned, not executed | Durable task plans exist for both vertical workflows; no solver, model, PCB, firmware or HIL step has executed. |
 

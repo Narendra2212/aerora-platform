@@ -16,6 +16,10 @@ tools:
   - mcp__aerora__list_connector_tools
   - mcp__aerora__call_connector
   - mcp__aerora__get_run
+  - mcp__aerora__engineeringos_status
+  - mcp__aerora__engineeringos_tasks
+  - mcp__aerora__engineeringos_task
+  - mcp__aerora__engineeringos_task_events
   - Agent
   - WebSearch
   - WebFetch
