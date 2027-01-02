@@ -59,7 +59,43 @@ CREATE TABLE IF NOT EXISTS engineering_agent_tokens(
   token_id TEXT PRIMARY KEY, agent_name TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE,
   created_by TEXT NOT NULL, created_at TEXT NOT NULL, revoked_at TEXT);
 CREATE INDEX IF NOT EXISTS engineering_agent_tokens_agent ON engineering_agent_tokens(agent_name,revoked_at);
+CREATE TABLE IF NOT EXISTS engineering_agent_events(
+  event_id TEXT PRIMARY KEY, event_type TEXT NOT NULL, agent_name TEXT NOT NULL, session TEXT NOT NULL,
+  payload TEXT NOT NULL, occurred_at TEXT NOT NULL, received_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS engineering_agent_events_agent ON engineering_agent_events(agent_name, occurred_at);
+CREATE TABLE IF NOT EXISTS engineering_findings(
+  key TEXT PRIMARY KEY, rule TEXT NOT NULL, severity TEXT NOT NULL, subject TEXT NOT NULL, detail TEXT NOT NULL,
+  suggestion TEXT NOT NULL, first_seen TEXT NOT NULL, last_seen TEXT NOT NULL, resolved_at TEXT);
+CREATE TABLE IF NOT EXISTS engineering_artifacts(
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, revision TEXT NOT NULL, type TEXT NOT NULL, domain TEXT NOT NULL,
+  storage TEXT NOT NULL, sha256 TEXT NOT NULL, hash_source TEXT NOT NULL, evidence_ref TEXT, task_id TEXT REFERENCES engineering_tasks(id),
+  tool TEXT NOT NULL, status TEXT NOT NULL, stale_reason TEXT, created_by TEXT NOT NULL, created_at TEXT NOT NULL, UNIQUE(name, revision));
+CREATE INDEX IF NOT EXISTS engineering_artifacts_task ON engineering_artifacts(task_id);
+CREATE TABLE IF NOT EXISTS engineering_artifact_inputs(
+  artifact_id TEXT NOT NULL REFERENCES engineering_artifacts(id), input_id TEXT NOT NULL REFERENCES engineering_artifacts(id),
+  PRIMARY KEY(artifact_id, input_id));
+CREATE TABLE IF NOT EXISTS engineering_sources(name TEXT PRIMARY KEY, revision TEXT NOT NULL, updated_by TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS engineering_connector_health(
+  connector TEXT PRIMARY KEY, state TEXT NOT NULL, tools TEXT NOT NULL, schema_hash TEXT NOT NULL, drift TEXT NOT NULL DEFAULT '',
+  error TEXT NOT NULL, checked_by TEXT NOT NULL, checked_at TEXT NOT NULL, reachable_at TEXT);
+CREATE TABLE IF NOT EXISTS engineering_releases(
+  id TEXT PRIMARY KEY, gate TEXT NOT NULL, subject TEXT NOT NULL, task_ids TEXT NOT NULL, status TEXT NOT NULL, checks TEXT NOT NULL,
+  note TEXT NOT NULL, recommended_by TEXT NOT NULL, decided_by TEXT, decision_note TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS engineering_requirement_resolutions(
+  item TEXT PRIMARY KEY, value TEXT NOT NULL, decision_ref TEXT NOT NULL REFERENCES items(ref), resolved_by TEXT NOT NULL, resolved_at TEXT NOT NULL);
 """
+
+# Columns added after a table first shipped. They are only ever added, so an older database keeps all its rows.
+COLUMNS = {
+    "runs": {"task_id": "TEXT"},
+    "agent_runs": {"task_id": "TEXT"},
+    "engineering_events": {"severity": "TEXT NOT NULL DEFAULT 'info'", "source": "TEXT NOT NULL DEFAULT 'reported'"},
+    "engineering_workflows": {"template": "TEXT NOT NULL DEFAULT '{}'"},
+    "engineering_tasks": {"title": "TEXT NOT NULL DEFAULT ''", "domain": "TEXT NOT NULL DEFAULT ''", "priority": "INTEGER NOT NULL DEFAULT 3",
+                          "deadline_at": "TEXT", "started_at": "TEXT", "completed_at": "TEXT", "failure_reason": "TEXT", "blocked_reason": "TEXT",
+                          "stale_reason": "TEXT", "hold_reason": "TEXT", "attempt": "INTEGER NOT NULL DEFAULT 1", "lease_id": "TEXT",
+                          "waiting_since": "TEXT", "waited_seconds": "REAL NOT NULL DEFAULT 0", "agent_run_id": "INTEGER", "manual": "INTEGER NOT NULL DEFAULT 0"},
+}
 
 
 def now() -> str:
@@ -85,6 +121,18 @@ class Store:
         self.db.execute("PRAGMA foreign_keys=ON")
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.executescript(SCHEMA)
+        self._upgrade()
+
+    def _upgrade(self):
+        with self.tx():  # the window and the standalone monitor may open the file at the same moment
+            for table, columns in COLUMNS.items():
+                have = {r["name"] for r in self.rows(f"PRAGMA table_info({table})")}
+                for name, kind in columns.items():
+                    if name not in have:
+                        self.db.execute(f"ALTER TABLE {table} ADD COLUMN {name} {kind}")
+            self.db.execute("CREATE INDEX IF NOT EXISTS runs_task ON runs(task_id)")
+            # "completed" could only be reached through a verified independent review, and is now called what it is.
+            self.db.execute("UPDATE engineering_tasks SET status='verified' WHERE status='completed'")
 
     @contextmanager
     def tx(self):

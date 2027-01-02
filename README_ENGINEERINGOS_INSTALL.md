@@ -37,10 +37,10 @@ python scripts/engineering_agent_monitor.py --report
 
 To run the persistent task monitor outside the desktop application's lifetime, install the project and start `aerora-supervisor --workspace <repository>`. On Windows, register a per-user logon task and its restart policy with `scripts/install_engineeringos_supervisor_task.ps1`; remove it with `scripts/uninstall_engineeringos_supervisor_task.ps1`. The desktop monitor and standalone task share a database lock and take over when the other process exits.
 
-An Aerora administrator can issue an agent-bound task token on the AI Agents page. It is shown once. Set `AERORA_TOKEN` to that value before launching a specialist session; task claim, heartbeat, event and evidence tools then act as that agent. The global CTO token cannot claim specialist tasks. Revoke a token on the AI Agents page if it is lost. The CTO's automatic subagent launch does not yet pass scoped tokens to children.
+An Aerora administrator can issue an agent-bound task token on the AI Agents page. It is shown once. Set `AERORA_TOKEN` to that value before launching a specialist session; task claim, heartbeat, event and evidence tools then act as that agent. The CTO's token cannot claim specialist tasks. Revoke a token on the AI agents page if it is lost. Subagents that the CTO starts inside Claude Code share its session and do not get a token of their own.
 
 ## Important runtime distinction
-The pack provides role prompts and Claude Code lifecycle hooks. Aerora now also provides a persistent task monitor and a separate supervisor command. The event logger records hook metadata only. Specialist task records can use agent-bound tokens, while automatic workflow delegation and scoped-token provisioning to CTO-spawned children remain unimplemented.
+The pack provides role prompts and Claude Code hooks. Aerora provides the persistent supervisor, the dashboard, and two ways to run a specialist: its own agents, and a Claude Code session with that specialist's token. `docs/ENGINEERINGOS_DEPLOYMENT.md` has the steps, and `docs/ENGINEERINGOS_RELEASE_READINESS.md` says what is proven.
 
 ## MCP connection strategy
 Use the single `aerora` MCP gateway from `.mcp.json`. Register new tool servers as Aerora connectors, and route them through `Hub` approvals and audit. Do not expose write-capable engineering MCPs directly to Claude Code as a shortcut.

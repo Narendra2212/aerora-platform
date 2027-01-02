@@ -1,7 +1,39 @@
-# EngineeringOS deployment notes
+# EngineeringOS deployment
 
-The EngineeringOS foundation and Phase B dashboard/connector-observability work are merged into `main`. CTO read-only MCP task visibility is on `codex/engineeringos-phase-c`. Install dependencies using the repository's normal development setup (`pip install -e ".[dev]"`). Existing SQLite files receive the additive EngineeringOS tables when `Store` initializes.
+## Run it
 
-The pack is installed under `.claude/agents/`, `.claude/skills/`, `.claude/CLAUDE.md` and `.claude/settings.json`. The settings file contains the supplied hook fragment. The hook writes sanitized event metadata under `.aerora/`, which is ignored by Git. Start the CTO with `claude --agent aerora-cto` after confirming the configured Aerora MCP server is reachable.
+```bash
+pip install -e ".[desktop,dev]"
+```
 
-The installed CLI reports version `2.1.358`. `claude mcp list` exceeded a 20-second check window, so live MCP discovery and tool identifier compatibility remain unverified. The `claude --help` output confirms the installed CLI accepts `--agent` and `--agents`; it does not prove that all pack definitions load.
+```bash
+aerora
+```
+
+Open **AI agents**. The database is upgraded on the first start. Copy `aerora.db` first if you may want to go back to an older version.
+
+## Turn on agents
+
+1. Sign in with `ant auth login`, or set `ANTHROPIC_API_KEY` for Aerora. `docs/SETUP.md` has the steps.
+2. On **Jobs and limits**, set the limits for one job and one month, and turn the agents on.
+3. Start the CTO on **Operations**, or a task's agent from the task.
+4. Automatic starts are on the **Agents** tab. Leave them off until you have watched a few tasks.
+
+## Use Claude Code
+
+1. Install Aerora so that `aerora-agent` is on the PATH, and keep Aerora open.
+2. Run `claude` in the repository once and approve the `aerora` MCP server.
+3. Run `claude --agent aerora-cto`.
+4. For a specialist, issue its token on the Agents tab, set `AERORA_TOKEN` in that terminal only, and run `claude --agent <name>`.
+
+## Monitor while Aerora is closed
+
+```bash
+aerora-supervisor --workspace <repository>
+```
+
+On Windows, `scripts/install_engineeringos_supervisor_task.ps1` starts it at logon, and `scripts/uninstall_engineeringos_supervisor_task.ps1` removes that. It works only while the computer is on and the person is logged on.
+
+## Go back
+
+Close Aerora and the monitor, put the copy of `aerora.db` back, and check out the earlier revision.

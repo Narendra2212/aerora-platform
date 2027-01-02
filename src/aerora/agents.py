@@ -83,6 +83,8 @@ class Agents:
     def __init__(self, store: Store, hub, views: dict, alert=lambda p, t: None, client=None):
         self.store, self.hub, self.views, self.alert, self._client = store, hub, views, alert, client
         self._tasks = {}
+        self.extra = {}  # name -> function(run id, setup, input), for tools that another part of Aerora offers to its own agents
+        self.on_end = lambda rid, status, note: None
         with store.tx():
             # An answer that was cut off may have been billed, so it counts at its highest possible cost.
             for r in store.rows("SELECT id, held FROM agent_runs WHERE status='running'"):
@@ -123,7 +125,7 @@ class Agents:
         """The most output tokens that fit in the limits, and the most this answer can cost."""
         s, run = self.settings(), self.get_row(rid)
         others = sum(r["held"] for r in self.store.rows("SELECT held FROM agent_runs WHERE status='running' AND id<>?", rid))
-        left = min(s["run_usd"] - run["spent"], s["month_usd"] - self.month_spent() - others)
+        left = min(min(s["run_usd"], setup.get("limit_usd", s["run_usd"])) - run["spent"], s["month_usd"] - self.month_spent() - others)
         prices = self.config()["prices_usd_per_million"]
         top = {k: max(p[k] for p in (prices.get(setup["model"], prices["other"]), prices["other"])) for k in ("input", "output")}
         enter = len(json.dumps([setup, messages], ensure_ascii=False)) / 2.5 * top["input"] * 1.25 / 1e6  # a high count of tokens per character
@@ -175,10 +177,21 @@ class Agents:
         ready = [c for c in spec["connectors"] if c in self.hub.connectors and self.hub.connectors[c].cfg.get("enabled", True)]
         # The instructions and tools stay with the job: changing them in the middle would break its history.
         setup = {"model": s["model"], "effort": s["effort"], "system": RULES.format(label=spec["label"], prompt=spec["prompt"]), "tools": tool_list(ready), "connectors": ready}
+        return self._begin(actor, role, task, setup)
+
+    def start_assigned(self, actor, *, name, label, prompt, task, tools, connectors=(), base=True, **more) -> dict:
+        """A job for an EngineeringOS agent. `more` stays with the job: its identity, its task, its purpose and its own money limit."""
+        self._allowed()
+        s, ready = self.settings(), [c for c in connectors if c in self.hub.connectors and self.hub.connectors[c].cfg.get("enabled", True)]
+        own = [t for t in tool_list(ready) if base or t["name"] not in ("create_record", "update_record")]
+        setup = {"model": s["model"], "effort": s["effort"], "system": RULES.format(label=label, prompt=prompt), "tools": own + list(tools), "connectors": ready} | more
+        return self._begin(actor, name, task, setup)
+
+    def _begin(self, actor, role, task, setup) -> dict:
         with self.store.tx():
-            rid = self.store.db.execute("INSERT INTO agent_runs(role,task,status,setup,messages,created_by,created_at,updated_at) VALUES(?,?,'running',?,?,?,?,?)",
-                                        (role, task, json.dumps(setup, ensure_ascii=False), json.dumps([{"role": "user", "content": task}], ensure_ascii=False), actor, now(), now())).lastrowid
-            self.store.log(actor, "agent-start", f"agent-{rid}", {"role": role, "task": task})
+            rid = self.store.db.execute("INSERT INTO agent_runs(role,task,status,setup,messages,created_by,created_at,updated_at,task_id) VALUES(?,?,'running',?,?,?,?,?,?)",
+                                        (role, task, json.dumps(setup, ensure_ascii=False), json.dumps([{"role": "user", "content": task}], ensure_ascii=False), actor, now(), now(), setup.get("task_id"))).lastrowid
+            self.store.log(actor, "agent-start", f"agent-{rid}", {"role": role, "task": task} | ({"engineering_task": setup["task_id"]} if setup.get("task_id") else {}))
         self._launch(rid)
         return self.get(rid)
 
@@ -217,7 +230,17 @@ class Agents:
 
     def _launch(self, rid):
         task = self._tasks[rid] = asyncio.get_running_loop().create_task(self._work(rid))
-        task.add_done_callback(lambda t: (self._tasks.pop(rid, None), t.cancelled() or t.exception()))
+        task.add_done_callback(lambda t: (self._tasks.pop(rid, None), self._cut(rid) if t.cancelled() else t.exception()))
+
+    def _cut(self, rid):
+        """A job that was stopped before its first step never reached the handler in _work()."""
+        if self.get_row(rid)["status"] == "running":
+            self._stopped(rid)
+
+    def _stopped(self, rid):
+        self._settle(rid)
+        self._save(rid, status="stopped", note="Stopped by a person, or because Aerora closed")
+        self._ended(rid, "stopped", "Stopped by a person, or because Aerora closed")
 
     # ---- the loop ----------------------------------------------------------------------
     def client(self):
@@ -230,15 +253,22 @@ class Agents:
         try:
             status, note = await self._loop(rid)
         except asyncio.CancelledError:
-            self._settle(rid)
-            self._save(rid, status="stopped", note="Stopped by a person, or because Aerora closed")
+            self._stopped(rid)
             raise
         except Exception as e:  # noqa: BLE001 - the person needs to see the reason
             self._settle(rid)
             status, note = "failed", self._explain(e)
         self._save(rid, status=status, note=note)
+        self._ended(rid, status, note)
         if status in ("done", "waiting", "limit", "failed"):
             self.alert("default", {"done": "An agent finished its job.", "waiting": "An agent is waiting for your approval.", "limit": "An agent stopped at its spending limit.", "failed": "An agent stopped with an error."}[status])
+
+    def _ended(self, rid, status, note):
+        try:
+            self.on_end(rid, status, note)
+        except Exception as e:  # noqa: BLE001 - the job's own result is already saved
+            with self.store.tx():
+                self.store.log("system", "observer-error", f"agent-{rid}", {"error": f"{type(e).__name__}: {e}"[:300]})
 
     def _settle(self, rid):
         """Count an answer that never arrived at its highest cost."""
@@ -334,7 +364,7 @@ class Agents:
                 jsonschema.validate(block["input"], spec["input_schema"])
             except jsonschema.ValidationError as e:
                 return {"is_error": True, "content": json.dumps({"INVALID_JSON": json.dumps(block["input"], ensure_ascii=False), "why": e.message}, ensure_ascii=False)[:4000]}
-            out = await self._run_tool(rid, f"agent:aerora/{role}", setup, block["name"], block["input"])
+            out = await self._run_tool(rid, setup.get("identity") or f"agent:aerora/{role}", setup, block["name"], block["input"])
             text = out if isinstance(out, str) else json.dumps(out, ensure_ascii=False, default=str)
             return {"content": text if len(text) <= MAX_TOOL_TEXT else text[:MAX_TOOL_TEXT] + f"\n[Cut. {len(text) - MAX_TOOL_TEXT} more characters. Ask for less.]"}
         except KeyError as e:
@@ -344,6 +374,9 @@ class Agents:
 
     async def _run_tool(self, rid, actor, setup, name, a):
         s, short = self.store, lambda i: {k: i[k] for k in ("ref", "kind", "title", "status", "data")}
+        if name in self.extra:
+            out = self.extra[name](rid, setup, a)
+            return await out if asyncio.iscoroutine(out) else out
         if name == "view":
             return await asyncio.to_thread(self.views[a["name"]])
         if name == "record_types":
@@ -369,7 +402,7 @@ class Agents:
             raise RuleError("This agent may not use that program")
         if name == "list_tools":
             return await self.hub.tools(a["connector"])
-        run = await self.hub.request(actor, a["connector"], a["tool"], a["args"], f"{a['reason']} (agent job {rid})")
+        run = await self.hub.request(actor, a["connector"], a["tool"], a["args"], f"{a['reason']} (agent job {rid})", setup.get("task_id"))
         if run["status"] in ("pending", "running"):
             self._save(rid, calls=[*json.loads(self.get_row(rid)["calls"]), run["id"]])
         return {k: run[k] for k in ("id", "status", "risk", "result")}

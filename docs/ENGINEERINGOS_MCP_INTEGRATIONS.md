@@ -1,18 +1,43 @@
-# EngineeringOS MCP integration status
+# EngineeringOS MCP integrations
 
-The MCP catalog is candidate research, not a live connection configuration. Aerora's existing Hub remains the controlled gateway. `config/connectors.json` is the runtime configuration; the EngineeringOS catalog does not add external servers to `.mcp.json`.
+All tools go through Aerora's Hub. `.mcp.json` has only the `aerora` server. `config/connectors.json` is the configuration; `config/engineering-mcp-catalog.json` is research about candidates.
 
-| Connector area | Source configuration | Local inventory and runtime validation |
-|---|---|---|
-| KiCad / Konnect | Configured | KiCad CLI 10.0.6 is installed. Aerora MCP handshake and project-specific tool calls were not run. |
-| Fusion local add-in | Configured | Fusion appears in the installed-app inventory but was not running. Add-in and MCP handshake were not checked. |
-| Fusion official | Disabled | No live connection check. |
-| MATLAB / Simulink | Configured | `matlab` was not found on PATH. License and MATLAB Engine were not validated. |
-| Isaac Sim / AWS | Configured with lifecycle actions | `isaac-sim` was not found on PATH. Credentials, account, worker and cost path were not exercised. |
-| Ansys MAPDL | Disabled | `ansys` and `mapdl` were not found on PATH. License and exact workflow were not validated. |
-| OpenFOAM / WSL2 | Disabled | OpenFOAM commands were not found on PATH. WSL executable exists; distro and OpenFOAM installation were not checked. |
-| ROS 2 | Candidate | `ros2` was not found on PATH. |
-| Embedded debugger | Disabled | Not checked; no hardware operation performed. |
-| Suppliers | Disabled | Not checked; no credentials or live query. |
+**No engineering program was connected in this work.** The tests use a small MCP server of their own (`tests/fake_mcp.py`).
 
-`claude mcp list` timed out after 20 seconds. The local command inventory does not prove that Aerora connectors start or expose their configured schemas. Before a pilot, pin a release/commit, inspect current license and dependencies, validate actual tool schemas, define exact risk rules and test against an isolated workspace. No candidate is marked real-tool verified.
+| Connector | At first | Source and version | Licence | Verified with the real program |
+|---|---|---|---|---|
+| `kicad` | On | Konnect, **not pinned**: the `konnect.exe` on your computer | AGPL-3.0 for the archived repository; the successor differs | No |
+| `fusion` | On | This repository | Own code | No |
+| `fusion-official` | Off | Built into Fusion | Autodesk terms | No |
+| `simulink` | On | This repository | Own code; MathWorks licences needed | No |
+| `matlab` | On | `matlab-mcp-server`, **not pinned** | Not checked | No |
+| `simulation` | On | This repository | Own code; Isaac Sim and AWS terms | No |
+| `suppliers` | Off | `partuno` 4.0.1 | Not checked | No |
+| `structures` | Off | `ansys-mapdl-mcp` 0.3.2 | Apache-2.0; Ansys licence needed | No |
+| `airflow` | Off | `openfoam-mcp`, pinned commit | MIT | No |
+| `debugger` | Off | `embedded-debugger-mcp`, pinned commit | Not checked | No |
+| `ros2`, `gazebo` | Off | **No server chosen** | - | No |
+
+A person still has to review every licence before commercial use. SolidWorks and FreeCAD have specialists and no connector; their tasks are done by hand.
+
+## States on the Connectors tab
+
+| State | Meaning |
+|---|---|
+| Disabled | Turned off in the configuration. The setup steps are shown |
+| Not ready | The program, address or an environment variable is missing on this computer |
+| Not checked | Nobody has started it from here |
+| Reachable | It answered and listed its tools. **This does not show that its results are right** |
+| Unreachable | It did not answer; the error is shown |
+
+A task whose connector is disabled, not ready or unreachable is blocked with that reason. If a connector's tool list changes after a check, that is a finding.
+
+## Add a connector
+
+1. Choose a server, read its code and licence, and pin a release or commit.
+2. Add it to `config/connectors.json` with `"enabled": false` and its `registry` details.
+3. Name its read-only tools under `read`, and dangerous ones under `critical` or `deny`. Everything else waits for approval.
+4. Turn it on in `connectors.local.json` on one computer, and press Check.
+5. Try it on a copy of a design before real use.
+
+The earlier audit recorded KiCad CLI 10.0.6 and an installed Fusion on the owner's computer. It did not find MATLAB, Ansys, OpenFOAM, ROS 2 or Isaac Sim there.

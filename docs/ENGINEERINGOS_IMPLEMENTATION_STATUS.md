@@ -1,24 +1,21 @@
 # EngineeringOS implementation status
 
-## Current checkpoint
+Checked on 2027-01-02 against the code and the results in [the test report](ENGINEERINGOS_TEST_REPORT.md). [Release readiness](ENGINEERINGOS_RELEASE_READINESS.md) says what is and is not proven with real tools.
 
-Phase A and the first supervisor foundation are in progress on `codex/engineeringos-phase-a`, based on revision `1ae6596de19c777ed7812c3346aa3b868851eb30`. The source audit is recorded in [ENGINEERINGOS_BASELINE_AUDIT.md](ENGINEERINGOS_BASELINE_AUDIT.md).
-
-| Workstream | Status | Evidence |
+| Definition of Done | State | Evidence |
 |---|---|---|
-| Baseline source audit | Implemented | Audit document created from the local checkout and source inspection. |
-| Agent pack integration | Implemented | 51 agents, 21 skills, manifest, catalog, architecture doc and monitor copied into the branch. |
-| Agent pack structural validation | Passed | Validator now checks manifest/file parity, all skill references, CTO-only spawning and static MCP names against Aerora's server source. It reports 51 agents, 21 skills and valid JSON. |
-| Claude Code CLI tool/frontmatter validation | Blocked / not verified | CLI discovery and live `mcp__aerora__...` names have not been checked. |
-| Durable task, lease, event and review foundation | Implemented; targeted tests passed | Additive SQLite tables and `EngineeringSupervisor`; evidence is checked against Store hashes; monitor loop starts/stops with Aerora; cancellation and UNKNOWN reconciliation are recorded. See [ENGINEERINGOS_SUPERVISOR.md](ENGINEERINGOS_SUPERVISOR.md). |
-| Agent registry | Implemented; runtime unverified | 51 manifest entries and six in-app roles exposed through API; prompt definitions are not reported as executable runtime agents. |
-| Workflow task plans | Implemented; execution blocked/unimplemented | Two revision-linked templates create durable task DAGs after required inputs are supplied. They do not run connectors or specialists. |
-| Independent EngineeringOS monitor | Implemented; Windows logon task configured on this workstation | The standalone daemon and desktop monitor use cross-process database locking and take over when the other exits. The logon task has restart retries. |
-| API and AI Agents page | Implemented, partial | The UI shows an interactive, keyboard-accessible dependency graph that opens task evidence details, plus connector state and workflow/review queues. It remains an orchestration view; it does not execute tasks. |
-| CTO MCP visibility into durable tasks | Implemented, runtime unverified | Added read-only status, task list, task detail and task event tools backed by Aerora's authenticated API. Live MCP discovery remains unverified. |
-| Specialist task identity and lifecycle MCP | Implemented, session runtime unverified | Admin-issued agent-bound tokens gate task claim, heartbeat, lifecycle event and evidence tools. Automatic scoped-token provisioning for CTO-spawned subagents is still missing. |
-| Real connector/application validation | Blocked / not verified | Local installations, licenses and credentials not inspected. |
-| Root full regression | Passed | `python -m pytest -q`: 121 passed in 157.39 seconds after the interactive dependency graph dashboard update. |
-| Build | Not run | A Windows desktop installer build was not attempted. |
-
-No task is marked verified without evidence. The audit document describes source presence, not product readiness.
+| Persistent supervisor and its controls | Done | `test_a_person_steers_the_monitor_...`; browser run |
+| Persistent tasks, dependencies, leases, heartbeats | Done | `test_engineeringos.py`, recovery tests 1, 5, 8 |
+| Event ingestion and deduplication | Done | Recovery tests 3, 4; hook log test |
+| Restart recovery and reconciliation of unknown outcomes | Done | Recovery tests 1, 2, 5, 7 |
+| Budgets and verification | Done | `test_nothing_starts_without_budget_...`, `test_work_is_done_under_its_own_identity_...` |
+| CTO and 50 specialists kept and found | Done | Validator; Claude Code lists all 51 |
+| Execution backends and missing runtimes reported | Done | `test_the_overview_shows_real_state` |
+| Specialists cannot orchestrate | Done | `test_a_specialist_stays_inside_its_contract`, `test_agents_cannot_...` |
+| The Hub stays the only gateway; unknown tools are not reads | Done | `test_the_hub_refuses_calls_outside_a_task` |
+| Connector health; no claim without a check | Done | `test_connector_state_says_only_what_was_seen` |
+| Dashboard with working controls | Done | `test_every_path_of_the_dashboard_...`; browser run |
+| Versioned workflows, revisions, gates, clear blocking | Done | Recovery tests 8, 11, 15 |
+| Existing and new tests, build, security, recovery | Done on Linux | Test report |
+| Real model and real engineering programs | **Not done** | Needs the owner's accounts, licences and computer |
+| ROS 2, Gazebo, SolidWorks, FreeCAD connectors | **Not done** | No server chosen |

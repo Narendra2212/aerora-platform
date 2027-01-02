@@ -131,9 +131,9 @@ def list_connector_tools(connector: str) -> str:
 
 
 @server.tool()
-def call_connector(connector: str, tool: str, reason: str, args: dict | None = None) -> str:
-    """Call an engineering tool. Reads return at once. Everything else returns status 'pending' until a person approves it."""
-    return _call("POST", "/runs", {"connector": connector, "tool": tool, "args": args or {}, "reason": reason})
+def call_connector(connector: str, tool: str, reason: str, args: dict | None = None, task_id: str = "") -> str:
+    """Call an engineering tool. Reads return at once. Everything else returns status 'pending' until a person approves it. A specialist has to give the EngineeringOS task that the call belongs to."""
+    return _call("POST", "/runs", {"connector": connector, "tool": tool, "args": args or {}, "reason": reason} | ({"task_id": task_id} if task_id else {}))
 
 
 @server.tool()
@@ -352,6 +352,62 @@ def engineeringos_report_task_event(task_id: str, event_id: str, event_type: str
 def engineeringos_attach_task_evidence(task_id: str, evidence_ref: str, role: str = "output") -> str:
     """Attach an existing Aerora evidence record to a task owned by this specialist identity."""
     return _call("POST", f"/engineeringos/tasks/{task_id}/evidence", {"evidence_ref": evidence_ref, "role": role})
+
+
+@server.tool()
+def engineeringos_register_artifact(task_id: str, name: str, revision: str, type: str, path: str, tool: str = "", inputs: list[str] | None = None) -> str:
+    """Record a file in the workspace as an output of a task that this specialist holds. Aerora computes its checksum. Inputs are the artifact IDs it was made from."""
+    return _call("POST", "/engineeringos/artifacts", {"task_id": task_id, "name": name, "revision": revision, "type": type, "path": path, "tool": tool, "inputs": inputs or []})
+
+
+@server.tool()
+def engineeringos_reviews(status: str = "queued") -> str:
+    """Independent reviews and who has to do each one."""
+    return _call("GET", "/engineeringos/reviews", params={"status": status} if status else None)
+
+
+@server.tool()
+def engineeringos_submit_review(review_id: int, result: str, evidence_ids: list[str], note: str) -> str:
+    """Decide a review that is assigned to this specialist identity: verified, rejected or insufficient_evidence. It can be done once."""
+    return _call("POST", f"/engineeringos/reviews/{review_id}/decide", {"result": result, "evidence": evidence_ids, "note": note})
+
+
+@server.tool()
+def engineeringos_report() -> str:
+    """The operations report: counts, blocked and failed work, reviews, risks, connector health and the decisions a person has to make."""
+    return _call("GET", "/engineeringos/report")
+
+
+@server.tool()
+def engineeringos_impact(source: str) -> str:
+    """The artifacts and tasks that rest on a source or artifact, by name."""
+    return _call("GET", "/engineeringos/impact", params={"source": source})
+
+
+@server.tool()
+def engineeringos_create_task(title: str, objective: str, agent: str, human_owner: str, baseline: dict, contract: dict, depends_on: list[str] | None = None, priority: int = 3) -> str:
+    """Give one specialist a bounded task. Needs the CTO's own identity token. The contract needs inputs, assumptions, acceptance, verification, outputs, tool_allowlist, risk, budget, timeout_seconds, approvals and rollback."""
+    return _call("POST", "/engineeringos/tasks", {"title": title, "objective": objective, "accountable_agent": agent, "human_owner": human_owner, "baseline": baseline, "contract": contract, "dependencies": depends_on or [], "priority": priority})
+
+
+@server.tool()
+def engineeringos_assign_review(task_id: str, reviewer: str, note: str = "") -> str:
+    """Choose who verifies finished work. Needs the CTO's own identity token."""
+    return _call("POST", "/engineeringos/reviews", {"task_id": task_id, "reviewer": reviewer, "note": note})
+
+
+@server.tool()
+def engineeringos_steer_task(task_id: str, step: str, note: str) -> str:
+    """Steer a task as the CTO: revision, retry, pause, resume, hold, or cancel. Hold with an empty note lifts your own block."""
+    if step not in ("revision", "retry", "pause", "resume", "hold", "cancel"):
+        raise ToolError("The step must be revision, retry, pause, resume, hold or cancel")
+    return _call("POST", f"/engineeringos/tasks/{task_id}/{step}", {"note": note, "reason": note})
+
+
+@server.tool()
+def engineeringos_recommend_release(gate: str, task_ids: list[str], note: str) -> str:
+    """Put a release before the engineering owner. Needs the CTO's own identity token. This releases nothing."""
+    return _call("POST", "/engineeringos/releases", {"gate": gate, "task_ids": task_ids, "note": note})
 
 
 def main():

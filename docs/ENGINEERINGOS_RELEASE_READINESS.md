@@ -1,23 +1,40 @@
 # EngineeringOS release readiness
 
-| Capability | Status | Evidence |
-|---|---|---|
-| Engineering agent pack structure | Unit tested / structural check | Validator checks 51 agent definitions, 21 existing skill references, manifest parity, CTO-only spawning, static MCP names and valid JSON. |
-| CTO-only specialist spawning | Implemented | `Agent` removed from 50 specialist frontmatter files; CTO retains it; verifier disallows it. CLI loading still unverified. |
-| Persistent task/lease/event/review foundation | Implemented | Additive Store tables, app-lifecycle monitor, task lease/dependency/conflict checks, safe cancellation and human UNKNOWN reconciliation. |
-| Evidence integrity | Implemented, partial | Review decisions validate existing Aerora evidence records and current SHA-256; no separate artifact lineage registry. |
-| Agent registry | Implemented, runtime unverified | 51 prompt definitions plus six in-app roles; no live Claude Code agent session has verified execution. |
-| Specialist identity boundary | Implemented; manual runtime setup required | Administrator-issued tokens are hashed, revocable and bound to one registry agent. Specialist task writes reject the shared CTO token. The CTO does not yet pass scoped tokens into spawned subagents. |
-| Supervisor, workflow and API tests | Unit and API tested | Covers connector state in the overview and per-task event history; the CTO MCP wrappers for status/tasks/detail/events are statically validated and unit tested. |
-| Workflow task DAG plans | Implemented; workflow execution not implemented | Two versioned templates create persistent plans; tool calls and agent delegation are not started. |
-| Root full regression | Passed | `python -m pytest -q`: 121 passed in 158.47 seconds after the Phase B dashboard/API and read-only CTO MCP updates. |
-| KiCad tests | Passed | CI command: 1 passed. |
-| MATLAB tests | Passed | CI command: 114 passed. |
-| Isaac Sim scene test | Skipped | 1 skipped because the real simulator environment is not available. |
-| Independent supervisor process | Implemented; Windows logon task configured on this workstation | The standalone monitor has a per-user logon task with retry policy and a shared lock. Desktop and daemon each wait for lock ownership and can take over after the other exits. |
-| Runtime MCP tool names and schema | Blocked / not verified | `claude mcp list` did not return a completed discovery result. |
-| Real-tool integrations | Partially inventoried; not verified | KiCad CLI 10.0.6 is installed. MATLAB, Ansys, OpenFOAM, ROS 2 and Isaac Sim commands were absent from PATH; Fusion was listed as installed but not running. No Aerora MCP handshake, license check or project tool call was completed. |
-| EngineeringOS dashboard | Implemented, partial | AI Agents page displays registry, workflow/review queues, an interactive keyboard-accessible dependency graph, task baselines/contracts, event history, attached evidence and live Hub connector states. |
-| Cross-domain workflows | Planned, not executed | Durable task plans exist for both vertical workflows; no solver, model, PCB, firmware or HIL step has executed. |
+Date: 2027-01-02. **The software is ready for a supervised trial. It is not proven with a real model or real engineering programs, and it certifies nothing about the aircraft.**
 
-This branch is an early foundation, not release ready. No connector, engineering analysis, fabrication output, hardware action or flight capability is certified by these changes.
+| Capability | Implemented | Unit tested | Integration tested | Mock tested | Real-tool verified |
+|---|---|---|---|---|---|
+| Supervisor, leases, events, recovery | Yes | Yes | Yes | - | Not applicable |
+| Separate monitor process | Yes | Yes | Yes, as a real process on Linux | - | Windows logon task: not tested here |
+| Registry of 51 agents | Yes | Yes | Yes | - | Definitions load in Claude Code 2.1.358 |
+| Agent runs by Aerora | Yes | Yes | Yes | Yes | **No**: no real model call |
+| Claude Code session with a specialist token | Yes | Yes | MCP tools against the real API | - | **No** |
+| Claude Code hook log | Yes | Yes | Yes | - | Hooks wrote real lines in this session |
+| Approvals, tool policy, tokens | Yes | Yes | Yes | Yes | Not applicable |
+| Artifacts, lineage, stale work | Yes | Yes | Yes | - | No real design files |
+| Independent review, release gates | Yes | Yes | Yes | Yes | Not applicable |
+| 14 workflows | Yes | Yes | Order, blocking and review | Yes | **No** |
+| Dashboard | Yes | Paths checked against the API | Yes, in Chromium | - | Not applicable |
+| KiCad, Fusion, MATLAB, Simulink, Isaac Sim connectors | Configured | Policy only | No | No | **No** |
+| Ansys, OpenFOAM, debugger, suppliers | Configured, off | Policy only | No | No | **Blocked**: software, licences or hardware |
+| ROS 2, Gazebo | **Not implemented**: no server chosen | - | - | - | Blocked |
+| SolidWorks, FreeCAD connectors | **Not implemented** | - | - | - | By hand only |
+
+## Decisions for the engineering owner
+
+1. Maximum take-off mass: the records say 24 kg and 25 kg.
+2. Paint tank: the records say 5.75 L and 6.0 L.
+3. Centre of gravity limits are missing in `config/aircraft.json`.
+4. Bench test limits are missing in `config/hil.json`.
+5. Licence reviews for every external connector, and versions for Konnect and the MATLAB server.
+6. Which ROS 2 and Gazebo servers to use, if any.
+
+Work that needs 1, 3 or 4 waits until they are settled. Record 1 and 2 as a decision, then settle them on the Operations tab. Put 3 and 4 into the configuration files.
+
+## Known limits
+
+- Nothing is monitored while Aerora and `aerora-supervisor` are both stopped.
+- Aerora does not see a changed Fusion, KiCad or MATLAB file until its new revision is recorded.
+- Subagents of the CTO inside Claude Code have no specialist identity.
+- Aerora records model cost for its own agents only, not for Claude Code sessions.
+- A gate checks that evidence exists, is current and was reviewed. It does not judge the engineering.

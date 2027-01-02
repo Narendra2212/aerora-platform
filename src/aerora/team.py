@@ -46,6 +46,8 @@ class Team:
         name = str(name).strip().lower()
         if not re.fullmatch(r"[a-z0-9][a-z0-9._-]{1,30}", name):
             raise RuleError("A user name has 2 to 31 lower-case letters, digits, dots, dashes or underscores")
+        if name in ("engineeringos", "aerora"):
+            raise RuleError("This name is kept for the platform's own agents")
         if role not in ROLES:
             raise RuleError(f"The role must be one of {', '.join(ROLES)}")
         old = self._user(name)

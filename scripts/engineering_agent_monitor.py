@@ -7,11 +7,11 @@ source files, secrets or tool results. It is an observability aid, not a daemon 
 not an AI reviewer.
 """
 from __future__ import annotations
-import argparse, json, os, sys
+import argparse, json, sys, uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-ROOT = Path.cwd()
+ROOT = Path(__file__).resolve().parents[1]  # not the current folder: a hook can run from any folder of the project
 EVENTS = ROOT / ".aerora" / "engineering-agent-events.jsonl"
 ALLOWED = {
     "hook_event_name", "session_id", "agent_id", "agent_type", "teammate_name",
@@ -41,6 +41,7 @@ def main():
     except Exception: return 0
     item={k:raw[k] for k in ALLOWED if k in raw and isinstance(raw[k],(str,int,float,bool))}
     item["event"]=raw.get("hook_event_name","unknown")
+    item["event_id"]=uuid.uuid4().hex  # Aerora reads this log again after a restart and must not count a line twice
     item["timestamp_utc"]=datetime.now(timezone.utc).isoformat()
     # Keep event fields small and avoid writing transcript_path or arbitrary payloads.
     for k in ("task_subject","task_description"):

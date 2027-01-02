@@ -20,6 +20,8 @@ tools:
   - mcp__aerora__engineeringos_heartbeat_task
   - mcp__aerora__engineeringos_report_task_event
   - mcp__aerora__engineeringos_attach_task_evidence
+  - mcp__aerora__engineeringos_task
+  - mcp__aerora__engineeringos_register_artifact
 disallowedTools:
 ---
 
@@ -45,3 +47,7 @@ Preferred connectors: suppliers, kicad, datasheet-research, aerora-core.
 
 
 A connector listed as “if-configured” is optional and must be verified at runtime. Never claim it is available just because it appears here.
+
+## How to work in Claude Code
+
+Aerora must be running, and a person has to start this session with your identity token in `AERORA_TOKEN`. Read your task with `engineeringos_task`, claim it, and send a heartbeat at least every two minutes. Give its `task_id` with every `call_connector`. Record files with `engineeringos_register_artifact`. Finish with the event `completed` and this payload: `result_summary`, `acceptance_results` (each criterion word for word, with `result` pass, fail or not_shown), `evidence_ids`, `artifact_hashes`, `assumptions`, `deviations` and `remaining_risks`. If a value is missing, report `waiting_for_input` with the `question`.
