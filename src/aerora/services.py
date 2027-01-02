@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 import asyncio
+import json
+import uuid
+from pathlib import Path
 
 from . import bench, bom, design, dgca, fleet, production, repos, reports, weight
 from .agents import Agents
@@ -12,13 +15,14 @@ from .builder import Builder
 from .cad import Cad
 from .firmware import Firmware
 from .engineeringos import EngineeringSupervisor
+from .engineeringos_execution import EngineeringWorkflowExecution
 from .flash import Flasher
 from .hil import Hil
 from .hub import LOCAL, Hub
 from .purchasing import Purchasing
 from .repair import Repairs
 from .security import Security
-from .store import Store
+from .store import RuleError, Store, is_human
 from .team import Team
 from .tools import Tools
 from .vision import Vision
@@ -38,6 +42,7 @@ class Services:
         self.tools = Tools(store, hub, data)
         self.agents = Agents(store, hub, self.views(), self.alerts.send, claude)
         self.engineeringos = EngineeringSupervisor(store, alert=self.alerts.send, standby=True)
+        self.engineeringos_execution = EngineeringWorkflowExecution(store, hub, self.agents, self.engineeringos)
         hub.on_event = self.alerts.on_run
         wf = hub.connectors[LOCAL] = LocalConnector()
         for part in (self.repairs, self.firmware, self.cad, self.vision, self.security, self.flasher, self.hil, self.builder, self.purchasing):
@@ -70,6 +75,7 @@ class Services:
         self.autopilot.start()
 
     async def stop(self):
+        await self.engineeringos_execution.close()
         await self.engineeringos.stop()
         await self.autopilot.stop()
         await self.agents.close()

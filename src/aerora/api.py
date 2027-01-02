@@ -471,6 +471,9 @@ def create_app(store: Store, hub: Hub, ui_token: str, agent_token: str, port: in
             raise KeyError(req.path_params["workflow_id"])
         return matches[0]
 
+    async def engineeringos_workflow_execute(req, who, b):
+        return await sv.engineeringos_execution.start_workflow(who, req.path_params["workflow_id"])
+
     async def engineeringos_review_decide(req, who, b):
         return sv.engineeringos.decide_review(who, int(req.path_params["review_id"]), b.get("result"), b.get("evidence", []), b.get("note", ""))
 
@@ -550,6 +553,7 @@ def create_app(store: Store, hub: Hub, ui_token: str, agent_token: str, port: in
         r("/engineeringos/reviews", engineeringos_reviews, ("GET", "POST")),
         r("/engineeringos/reviews/{review_id:int}/decide", engineeringos_review_decide, ("POST",)),
         r("/engineeringos/workflow-templates", engineeringos_workflow_templates), r("/engineeringos/workflows", engineeringos_workflows, ("GET", "POST")),
+        r("/engineeringos/workflows/{workflow_id}/execute", engineeringos_workflow_execute, ("POST",), True),
         r("/engineeringos/workflows/{workflow_id}", engineeringos_workflow),
         r("/tools", tool_setup, admin=True), r("/tools/add", tool_setup, ("POST",), admin=True), r("/tools/{cid}/{step}", tool_change, ("POST",), admin=True),
         r("/sign-in", sign_in, ("POST",), public=True), r("/sign-out", sign_out, ("POST",)),
