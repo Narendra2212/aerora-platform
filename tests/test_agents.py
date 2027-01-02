@@ -100,6 +100,40 @@ def test_off_until_a_person_sets_the_limits(store, claude):
     assert not claude[1]
 
 
+def test_engineering_workflow_runs_ready_read_only_task_and_records_evidence(store, claude):
+    async def go():
+        claude[0][:] = [say("Inspected the supplied baseline. No live CAD connector was available; geometry and mass outputs remain unverified.")]
+        hub = Hub(store, {})
+        sv = Services(store, hub, claude=claude[2]())
+        sv.agents.save_settings(ME, {"on": True, "run_usd": 1, "month_usd": 5})
+        definition = store.workspace / ".claude" / "agents" / "fusion-cad.md"
+        definition.parent.mkdir(parents=True)
+        definition.write_text("---\\nname: fusion-cad\\n---\\nRead-only CAD specialist.", encoding="utf-8")
+        template = sv.engineeringos.workflow_templates()[0]
+        workflow = sv.engineeringos.run_workflow(
+            ME, template["id"], ME, {"commit": "abc123"},
+            {name: f"fixture-{name}" for name in template["required_inputs"]},
+        )
+        started = await sv.engineeringos_execution.start_workflow(ME, workflow["id"])
+        assert len(started["started"]) == 1 and not started["skipped"]
+        run_id = started["started"][0]["agent_run_id"]
+        if run_id in sv.agents._tasks:
+            await asyncio.wait([sv.agents._tasks[run_id]], timeout=20)
+        while run_id in sv.engineeringos_execution.watchers:
+            await asyncio.sleep(0.05)
+        task = sv.engineeringos.get(started["started"][0]["task_id"])
+        assert task["status"] == "review_required"
+        assert task["evidence"] and task["evidence"][0]["role"] == "output"
+        assert sv.engineeringos.reviews()[0]["task_id"] == task["id"]
+        evidence_path = store.get(task["evidence"][0]["evidence_ref"])["data"]["path"]
+        assert "unverified" in (store.workspace / evidence_path).read_text(encoding="utf-8")
+        await sv.stop()
+        return task
+
+    task = asyncio.run(go())
+    assert task["status"] == "review_required"
+
+
 def test_reads_run_and_changes_wait(store, claude):
     stubs = {"fusion": lambda t, a: {"ok": t}}
     script = [use("call_tool", {"connector": "fusion", "tool": "set_parameter", "args": {"name": "arm", "value": 5}, "reason": "make the arm longer"}), say("I asked for the change. It waits for you."), say("The change was made.")]

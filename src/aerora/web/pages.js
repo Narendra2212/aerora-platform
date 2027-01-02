@@ -234,7 +234,8 @@ async function agentsPage() {
             h("h4", {}, "Attached evidence"), table(["Reference", "Role", "SHA-256", "Attached"], t.evidence.map((item) => [item.evidence_ref, item.role, item.sha256, when(item.attached_at)]), "No evidence attached."),
             h("h4", {}, "Event history"), table(["Time", "Event", "Actor", "Payload"], events.map((event) => [when(event.occurred_at), event.event_type, event.actor, JSON.stringify(event.payload)]), "No events recorded."))];
       }), "No EngineeringOS tasks yet."),
-      h("h3", {}, "Workflow runs"), table(["Workflow", "Template revision", "State", "Tasks"], eos.workflows.map((w) => [w.id, `${w.template_id} @ ${w.template_revision}`, status(w.status), w.task_ids.length]), "No workflow runs yet."),
+      h("h3", {}, "Workflow runs"), table(["Workflow", "Template revision", "State", "Tasks", "Action"], eos.workflows.map((w) => [w.id, `${w.template_id} @ ${w.template_revision}`, status(w.status), w.task_ids.length,
+        meta.admin && action("Run ready read-only tasks", async () => { try { const result = await api(`/engineeringos/workflows/${encodeURIComponent(w.id)}/execute`, {}, "POST"); toast(`${result.started.length} task(s) started; ${result.skipped.length} skipped`); render(); } catch (err) { toast(err.message); } }, { className: "primary" })]), "No workflow runs yet."),
       eos.conflicts.length > 0 && h("p", { className: "amber" }, `Possible duplicate tasks: ${eos.conflicts.map((x) => x.tasks.join(" / ")).join(", ")}.`),
       h("h3", {}, "Independent review queue"), table(["Task", "Reviewer", "Evidence", "State"], eos.reviews.map((r) => [r.task_id, r.reviewer, r.evidence.length ? r.evidence.join(", ") : "Required", status(r.status)]), "No reviews waiting.")),
     h("div", { className: "facts" }, h("span", {}, h("b", {}, dollars(a.month_spent)), ` of ${dollars(s.month_usd)} spent this month`)),
