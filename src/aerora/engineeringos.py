@@ -10,6 +10,8 @@ import uuid
 import asyncio
 import math
 import os
+import hashlib
+import secrets
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -103,6 +105,44 @@ class EngineeringSupervisor:
         roles = list(json.loads(in_app_path.read_text(encoding="utf-8")).get("roles", {})) if in_app_path.is_file() else []
         return {"status": "loaded", "supervisor": manifest["supervisor"], "agent_count": len(agents), "agents": agents,
                 "in_app_roles": [{"name": name, "runtime": "Aerora Agents", "configured": True, "runtime_verified": False} for name in roles]}
+
+    def issue_agent_token(self, actor, agent_name):
+        if not is_human(actor):
+            raise RuleError("Only a person can issue a specialist identity token")
+        if agent_name not in {agent["name"] for agent in self.registry()["agents"]}:
+            raise RuleError(f"Unknown engineering agent '{agent_name}'")
+        token, token_id, stamp = secrets.token_urlsafe(32), "EAT-" + uuid.uuid4().hex[:12].upper(), now()
+        digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
+        with self.store.tx():
+            self.store.db.execute("INSERT INTO engineering_agent_tokens(token_id,agent_name,token_hash,created_by,created_at) VALUES(?,?,?,?,?)",
+                                  (token_id, agent_name, digest, actor, stamp))
+            self.store.log(actor, "engineering-agent-token-issue", token_id, {"agent": agent_name})
+        return {"token_id": token_id, "agent_name": agent_name, "token": token, "created_at": stamp}
+
+    def list_agent_tokens(self, actor):
+        if not is_human(actor):
+            raise RuleError("Only a person can inspect specialist identity tokens")
+        return self.store.rows("SELECT token_id,agent_name,created_by,created_at,revoked_at FROM engineering_agent_tokens ORDER BY created_at DESC")
+
+    def revoke_agent_token(self, actor, token_id):
+        if not is_human(actor):
+            raise RuleError("Only a person can revoke a specialist identity token")
+        rows = self.store.rows("SELECT agent_name,revoked_at FROM engineering_agent_tokens WHERE token_id=?", token_id)
+        if not rows:
+            raise KeyError(token_id)
+        if not rows[0]["revoked_at"]:
+            stamp = now()
+            with self.store.tx():
+                self.store.db.execute("UPDATE engineering_agent_tokens SET revoked_at=? WHERE token_id=?", (stamp, token_id))
+                self.store.log(actor, "engineering-agent-token-revoke", token_id, {"agent": rows[0]["agent_name"]})
+        return {"token_id": token_id, "agent_name": rows[0]["agent_name"], "revoked": True}
+
+    def agent_for_token(self, token):
+        if not token:
+            return None
+        digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
+        rows = self.store.rows("SELECT agent_name FROM engineering_agent_tokens WHERE token_hash=? AND revoked_at IS NULL", digest)
+        return rows[0]["agent_name"] if rows else None
 
     def _row(self, task_id):
         rows = self.store.rows("SELECT * FROM engineering_tasks WHERE id=?", task_id)

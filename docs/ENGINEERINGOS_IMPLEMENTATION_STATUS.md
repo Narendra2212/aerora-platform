@@ -16,6 +16,7 @@ Phase A and the first supervisor foundation are in progress on `codex/engineerin
 | Independent EngineeringOS monitor | Implemented; host auto-start unconfigured | Added `aerora-supervisor` for a separate process with cross-process database locking; the desktop monitor waits in standby and takes over when the daemon exits. |
 | API and AI Agents page | Implemented, partial | The UI shows an interactive, keyboard-accessible dependency graph that opens task evidence details, plus connector state and workflow/review queues. It remains an orchestration view; it does not execute tasks. |
 | CTO MCP visibility into durable tasks | Implemented, runtime unverified | Added read-only status, task list, task detail and task event tools backed by Aerora's authenticated API. Live MCP discovery remains unverified. |
+| Specialist task identity and lifecycle MCP | Implemented, session runtime unverified | Admin-issued agent-bound tokens gate task claim, heartbeat, lifecycle event and evidence tools. Automatic scoped-token provisioning for CTO-spawned subagents is still missing. |
 | Real connector/application validation | Blocked / not verified | Local installations, licenses and credentials not inspected. |
 | Root full regression | Passed | `python -m pytest -q`: 121 passed in 157.39 seconds after the interactive dependency graph dashboard update. |
 | Build | Not run | A Windows desktop installer build was not attempted. |

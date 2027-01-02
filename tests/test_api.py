@@ -71,3 +71,31 @@ def test_engineeringos_registry_and_workflow_api(app, store):
         assert posted_event.status_code == 200
         assert c.get(f"/api/engineeringos/tasks/{task_id}/events").json()[0]["event_id"] == "api-event-1"
         assert c.get("/api/engineeringos/workflows/" + run["id"]).json()["id"] == run["id"]
+
+
+def test_specialist_token_binds_task_mutations_and_can_be_revoked(app, store):
+    with TestClient(app, base_url="http://127.0.0.1:8000") as c:
+        c.get("/?t=ui-token")
+        template = c.get("/api/engineeringos/workflow-templates").json()[0]
+        response = c.post("/api/engineeringos/workflows", json={
+            "template_id": template["id"], "human_owner": "human:test", "baseline": {"design": "rev-1"},
+            "inputs": {name: f"fixture-{name}" for name in template["required_inputs"]},
+        })
+        assert response.status_code == 200
+        task_id = response.json()["task_ids"][0]
+        task = store.rows("SELECT id,accountable_agent FROM engineering_tasks WHERE id=?", task_id)[0]
+        issued = c.post(f"/api/engineeringos/agents/{task['accountable_agent']}/token", json={})
+        assert issued.status_code == 200
+        token = issued.json()["token"]
+        token_id = issued.json()["token_id"]
+        assert token not in str(c.get("/api/engineeringos/agents/tokens").json())
+
+        spoofed = c.post(f"/api/engineeringos/tasks/{task['id']}/lease", headers=BOT, json={"agent": task["accountable_agent"]})
+        assert spoofed.status_code == 409
+        claimed = c.post(f"/api/engineeringos/tasks/{task['id']}/lease", headers={"Authorization": f"Bearer {token}", "X-Agent": "attacker"}, json={})
+        assert claimed.status_code == 200 and claimed.json()["lease_owner"] == task["accountable_agent"]
+
+        revoked = c.request("DELETE", f"/api/engineeringos/agents/tokens/{token_id}", json={})
+        assert revoked.status_code == 200
+        denied = c.post(f"/api/engineeringos/tasks/{task['id']}/lease", headers={"Authorization": f"Bearer {token}"}, json={})
+        assert denied.status_code == 409

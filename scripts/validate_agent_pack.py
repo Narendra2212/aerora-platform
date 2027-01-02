@@ -34,6 +34,12 @@ server_tools=set(re.findall(r'@server\.tool\(\)\s+def\s+(\w+)\s*\(', server))
 for name,fm in agent_frontmatter.items():
     for tool in re.findall(r'mcp__aerora__(\w+)', fm):
         assert tool in server_tools, (name, tool)
+specialist_task_tools={"engineeringos_claim_task", "engineeringos_heartbeat_task", "engineeringos_report_task_event", "engineeringos_attach_task_evidence"}
+cto_tools=set(re.findall(r'mcp__aerora__(\w+)', agent_frontmatter['aerora-cto']))
+assert not (specialist_task_tools & cto_tools), "The shared CTO identity must not receive specialist mutation tools"
+for name in names - {"aerora-cto"}:
+    specialist_tools=set(re.findall(r'mcp__aerora__(\w+)', agent_frontmatter[name]))
+    assert specialist_task_tools <= specialist_tools, (name, specialist_task_tools-specialist_tools)
 for p in (root/'config').glob('*.json'):
     json.loads(p.read_text(encoding='utf-8'))
 json.loads((root/'.claude/settings.engineering.fragment.json').read_text(encoding='utf-8'))

@@ -55,6 +55,10 @@ CREATE TABLE IF NOT EXISTS engineering_task_evidence(
   sha256 TEXT NOT NULL, role TEXT NOT NULL, attached_by TEXT NOT NULL, attached_at TEXT NOT NULL,
   PRIMARY KEY(task_id,evidence_ref,role));
 CREATE INDEX IF NOT EXISTS engineering_task_evidence_ref ON engineering_task_evidence(evidence_ref);
+CREATE TABLE IF NOT EXISTS engineering_agent_tokens(
+  token_id TEXT PRIMARY KEY, agent_name TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE,
+  created_by TEXT NOT NULL, created_at TEXT NOT NULL, revoked_at TEXT);
+CREATE INDEX IF NOT EXISTS engineering_agent_tokens_agent ON engineering_agent_tokens(agent_name,revoked_at);
 """
 
 
