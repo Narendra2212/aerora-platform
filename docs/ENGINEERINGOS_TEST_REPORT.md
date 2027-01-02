@@ -9,6 +9,7 @@
 | `python -m pytest -q tests/test_api.py tests/test_agent_server.py tests/test_engineeringos.py` | Passed: 26 passed after adding specialist identity tokens and task lifecycle MCP tools. |
 | `python scripts/validate_agent_pack.py` | Passed with CTO mutation-tool exclusion and specialist lifecycle-tool checks. |
 | `python -m pytest -q tests/test_engineeringos.py` | Passed: 17 passed after adding cross-process monitor locking and desktop standby takeover. |
+| `python -m pytest -q tests/test_engineeringos.py` | Passed: 18 passed after adding the standalone wait-and-takeover behavior. |
 | `python -m pytest -q` | Passed after the interactive dependency graph dashboard update: 121 passed in 157.39s. |
 | `node --check src/aerora/web/pages.js` | Passed after the interactive keyboard-accessible task graph was added. |
 | `python -m pytest -q` in `engines/kicad` | Passed: 1 passed. |

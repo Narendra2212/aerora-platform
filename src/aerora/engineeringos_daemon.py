@@ -12,10 +12,10 @@ from .store import Store
 
 
 async def _run(store: Store, poll_seconds: int) -> None:
-    supervisor = EngineeringSupervisor(store, alert=Alerts(store).send, poll_seconds=poll_seconds)
-    if not await supervisor.start():
-        raise RuntimeError("Another EngineeringOS monitor already owns this database.")
-    print(f"EngineeringOS supervisor is running (poll interval: {poll_seconds}s). Press Ctrl+C to stop.", flush=True)
+    supervisor = EngineeringSupervisor(store, alert=Alerts(store).send, poll_seconds=poll_seconds, standby=True)
+    active = await supervisor.start()
+    state = "running" if active else "waiting for the desktop monitor to release its database lock"
+    print(f"EngineeringOS supervisor is {state} (poll interval: {poll_seconds}s). Press Ctrl+C to stop.", flush=True)
     try:
         await asyncio.Event().wait()
     finally:
