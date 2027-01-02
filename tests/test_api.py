@@ -62,6 +62,9 @@ def test_engineeringos_registry_and_workflow_api(app, store):
         assert response.status_code == 200
         run = response.json()
         assert len(run["task_ids"]) == len(template["steps"])
+        assert c.post(f"/api/engineeringos/workflows/{run['id']}/execute", headers=BOT, json={}).status_code == 403
+        execute = c.post(f"/api/engineeringos/workflows/{run['id']}/execute", json={})
+        assert execute.status_code == 409 and "Turn on Aerora Agents" in execute.json()["error"]
         evidence = store.add_evidence("human:test", "log.csv", "Workflow source evidence")
         task_id = run["task_ids"][0]
         attached = c.post(f"/api/engineeringos/tasks/{task_id}/evidence", json={"evidence_ref": evidence["ref"]})

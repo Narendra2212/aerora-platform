@@ -82,6 +82,7 @@ def echo(content: list[dict]) -> list[dict]:
 class Agents:
     def __init__(self, store: Store, hub, views: dict, alert=lambda p, t: None, client=None):
         self.store, self.hub, self.views, self.alert, self._client = store, hub, views, alert, client
+        self.on_engineering_event = None
         self._tasks = {}
         self.extra = {}  # name -> function(run id, setup, input), for tools that another part of Aerora offers to its own agents
         self.on_end = lambda rid, status, note: None
@@ -192,6 +193,25 @@ class Agents:
             rid = self.store.db.execute("INSERT INTO agent_runs(role,task,status,setup,messages,created_by,created_at,updated_at,task_id) VALUES(?,?,'running',?,?,?,?,?,?)",
                                         (role, task, json.dumps(setup, ensure_ascii=False), json.dumps([{"role": "user", "content": task}], ensure_ascii=False), actor, now(), now(), setup.get("task_id"))).lastrowid
             self.store.log(actor, "agent-start", f"agent-{rid}", {"role": role, "task": task} | ({"engineering_task": setup["task_id"]} if setup.get("task_id") else {}))
+        self._launch(rid)
+        return self.get(rid)
+
+    def start_engineering_task(self, actor, task_id, agent_name, task, system_prompt, connectors, allowed_tools, budget_usd) -> dict:
+        self._allowed()
+        task = str(task or "").strip()
+        if not task or not 0 < float(budget_usd) <= self.settings()["run_usd"]:
+            raise RuleError("An EngineeringOS task needs a positive budget within the configured per-run agent limit")
+        safe_tools = {"view", "record_types", "find_records", "get_record", "find_files", "read_file", "list_tools", "call_tool", "get_run"}
+        setup = {"model": self.settings()["model"], "effort": self.settings()["effort"],
+                 "system": RULES.format(label=f"Engineering specialist: {agent_name}", prompt=system_prompt),
+                 "tools": [tool for tool in tool_list(connectors) if tool["name"] in safe_tools],
+                 "connectors": connectors, "engineering_task_id": task_id, "engineering_actor": actor,
+                 "engineering_allowed_tools": allowed_tools, "engineering_budget_usd": float(budget_usd)}
+        with self.store.tx():
+            rid = self.store.db.execute("INSERT INTO agent_runs(role,task,status,setup,messages,created_by,created_at,updated_at) VALUES(?,?,'running',?,?,?,?,?)",
+                                        (f"engineering:{agent_name}", task, json.dumps(setup, ensure_ascii=False),
+                                         json.dumps([{"role": "user", "content": task}], ensure_ascii=False), actor, now(), now())).lastrowid
+            self.store.log(actor, "engineering-agent-start", f"agent-{rid}", {"agent": agent_name, "task_id": task_id})
         self._launch(rid)
         return self.get(rid)
 

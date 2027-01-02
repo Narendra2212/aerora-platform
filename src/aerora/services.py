@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 import asyncio
+import json
+import uuid
+from pathlib import Path
 
 from . import bench, bom, design, dgca, fleet, production, repos, reports, weight
 from .agents import Agents
@@ -13,13 +16,14 @@ from .cad import Cad
 from .firmware import Firmware
 from .engineering_execution import Execution
 from .engineeringos import EngineeringSupervisor
+from .engineeringos_execution import EngineeringWorkflowExecution
 from .flash import Flasher
 from .hil import Hil
 from .hub import LOCAL, Hub
 from .purchasing import Purchasing
 from .repair import Repairs
 from .security import Security
-from .store import Store
+from .store import RuleError, Store, is_human
 from .team import Team
 from .tools import Tools
 from .vision import Vision
@@ -77,6 +81,7 @@ class Services:
         self.autopilot.start()
 
     async def stop(self):
+        await self.engineeringos_execution.close()
         await self.engineeringos.stop()
         await self.autopilot.stop()
         await self.agents.close()
