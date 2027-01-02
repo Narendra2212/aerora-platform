@@ -14,6 +14,7 @@ from .boards import Boards
 from .builder import Builder
 from .cad import Cad
 from .firmware import Firmware
+from .engineering_execution import Execution
 from .engineeringos import EngineeringSupervisor
 from .engineeringos_execution import EngineeringWorkflowExecution
 from .flash import Flasher
@@ -41,8 +42,12 @@ class Services:
         self.flasher, self.hil, self.builder, self.purchasing = Flasher(store, hub, self.security), Hil(store, hub), Builder(store, hub), Purchasing(store, hub)
         self.tools = Tools(store, hub, data)
         self.agents = Agents(store, hub, self.views(), self.alerts.send, claude)
-        self.engineeringos = EngineeringSupervisor(store, alert=self.alerts.send, standby=True)
-        self.engineeringos_execution = EngineeringWorkflowExecution(store, hub, self.agents, self.engineeringos)
+        self.engineeringos = EngineeringSupervisor(store, alert=self.alerts.send, standby=True, connectors=hub.known)
+        self.execution = Execution(self.engineeringos, self.agents, hub, self.alerts.send)
+        self.engineeringos.local_work.append(self.execution.pump)
+        hub.authorizers.append(self.engineeringos.authorize_call)
+        hub.approval_checks.append(self.engineeringos.check_approval)
+        hub.observers.append(self.engineeringos.on_run)
         hub.on_event = self.alerts.on_run
         wf = hub.connectors[LOCAL] = LocalConnector()
         for part in (self.repairs, self.firmware, self.cad, self.vision, self.security, self.flasher, self.hil, self.builder, self.purchasing):
@@ -65,6 +70,7 @@ class Services:
         return {"results": bench.recent(self.store), "flash": self.flasher.status(), "hil": self.hil.status()}
 
     async def start(self):
+        self.execution.recover()
         await self.engineeringos.start()
         await asyncio.to_thread(self.repairs.recover)
         if left := self.store.setting("vision.gpu_on"):

@@ -10,6 +10,7 @@
       "read": ["get_*", "list_*", "query_*", "score_placement", "check_clearance", "check_bom_health", "run_drc", "run_erc", "validate_for_manufacturing"],
       "critical": ["export_manufacturing_package", "export_gerber", "update_pcb_from_schematic"]
     },
+    "registry": {"source": "github.com/mixelpixx/Konnect", "version": "not pinned: konnect.exe on this computer", "license": "AGPL-3.0 for the archived Konnect repository. The successor has other terms", "license_review": "not reviewed", "workspace_policy": "Edits the board that is open in KiCad. Repairs work on a copy"},
     "actions": [
       {"label": "Project info", "tool": "get_project_info"},
       {"label": "Design rule violations", "tool": "get_drc_violations"},
@@ -26,6 +27,7 @@
       "read": ["list_components", "list_joints", "list_rigid_groups", "get_design_info", "get_body_info", "measure", "check_interference", "screenshot"],
       "critical": ["execute_python", "batch", "delete_*"]
     },
+    "registry": {"source": "engines/fusion-local in this repository", "version": "this repository", "license": "Aerora's own code", "license_review": "not reviewed", "workspace_policy": "Edits the design that is open in Fusion. Use a saved copy or version"},
     "actions": [
       {"label": "Design info", "tool": "get_design_info"},
       {"label": "List components", "tool": "list_components"},
@@ -36,7 +38,8 @@
     "label": "Fusion (Autodesk's own server)", "area": "cad", "enabled": false,
     "about": "Autodesk's built-in MCP server. Prefer it once it is tested on your machine.",
     "setup": "In Fusion, turn it on under Preferences > General > API, then put the address it shows in connectors.local.json as \"url\" and set \"enabled\": true.",
-    "url": "", "timeout": 300, "policy": {}
+    "url": "", "timeout": 300, "policy": {},
+    "registry": {"source": "Autodesk, built into Fusion", "version": "the installed Fusion version", "license": "Autodesk terms", "license_review": "not reviewed", "workspace_policy": "Edits the design that is open in Fusion. Use a saved copy or version"}
   },
   "simulink": {
     "label": "Simulink agent (Aerora)", "area": "firmware",
@@ -50,6 +53,7 @@
       "read": ["find_*", "get_*", "create_model_snapshot", "verify_codegen_artifacts", "sync_model", "run_scenario"],
       "critical": [{"tool": "*", "args": {"critical_ack": true}}, "delete_*"]
     },
+    "registry": {"source": "engines/matlab in this repository", "version": "this repository", "license": "Aerora's own code. MATLAB and Simulink need MathWorks licences", "license_review": "not reviewed", "workspace_policy": "AERORA_MODEL_PATH has to be a copy of the model. Each change makes a backup"},
     "actions": [
       {"label": "Solver settings", "tool": "get_solver_info"},
       {"label": "Back up model", "tool": "backup_model"}
@@ -63,6 +67,7 @@
     "args": ["--matlab-session-mode=auto", "--disable-telemetry=true"],
     "timeout": 1800,
     "policy": {"read": ["detect_matlab_toolboxes", "check_matlab_code"], "critical": ["evaluate_matlab_code"]},
+    "registry": {"source": "github.com/matlab/matlab-mcp-server", "version": "not pinned", "license": "MathWorks licence. Not checked here", "license_review": "not reviewed", "workspace_policy": "Runs code in the MATLAB session, so use a separate folder"},
     "actions": [{"label": "Installed toolboxes", "tool": "detect_matlab_toolboxes"}]
   },
   "simulation": {
@@ -76,6 +81,7 @@
       "read": ["aerora_status", "adp24_task_status", "aws_artifacts", {"tool": "adp24_worker", "args": {"action": "state"}}, {"tool": "adp24_cost", "args": {"action": "report"}}],
       "critical": [{"tool": "adp24_worker", "args": {"action": ["start", "stop"]}}]
     },
+    "registry": {"source": "engines/simulation in this repository", "version": "this repository", "license": "Aerora's own code. Isaac Sim and AWS have their own terms", "license_review": "not reviewed", "workspace_policy": "Works in the project's S3 bucket and on the GPU worker"},
     "actions": [
       {"label": "Check AWS setup", "tool": "aerora_status"},
       {"label": "Worker state", "tool": "adp24_worker", "args": {"action": "state"}},
@@ -101,6 +107,7 @@
       "read": ["search_products", "get_*", "research_product", "list_*", "analyze_bom", "optimize_bom_pricing", "audit_lifecycle", "diff_mylist", "search_orders", "decode_barcode", "batch_decode_barcodes", "compare_barcodes_to_mylist", "lookup_packing_list", "search_mouser_products", "search_mouser_order_history", "preview_mouser_cart_change", "compare_component_offers", "recommend_components"],
       "critical": ["delete_*", "remove_*", "sync_mylist", "execute_mouser_cart_change"]
     },
+    "registry": {"source": "PyPI: partuno", "version": "4.0.1", "license": "Not checked here", "license_review": "not reviewed", "workspace_policy": "Reads catalogues. It sees part numbers"},
     "actions": []
   },
   "structures": {
@@ -116,6 +123,7 @@
       "read": ["check_mapdl_status", "check_mapdl_installed", "list_mapdl_instances", "get_guidelines_for"],
       "critical": ["run_python_code", "custom_plot"]
     },
+    "registry": {"source": "PyPI: ansys-mapdl-mcp, from github.com/ansys/pymapdl-mcp", "version": "0.3.2", "license": "Apache-2.0. MAPDL needs an Ansys licence", "license_review": "not reviewed", "workspace_policy": "Use a separate MAPDL folder for each study"},
     "actions": [{"label": "Is Ansys installed?", "tool": "check_mapdl_installed"}]
   },
   "airflow": {
@@ -128,9 +136,10 @@
     "args": ["-d", "Ubuntu", "--exec", "bash", "-lc", "exec ~/openfoam-mcp/.venv/bin/openfoam-mcp serve --no-scripts --workspace ~/aerora-cfd"],
     "timeout": 3600,
     "policy": {
-      "read": ["foam_*", "list_*", "case_summary", "validate_case", "compare_cases", "read_*", "job_status", "solver_progress", "geometry_info", "flow_calculator", "field_stats", {"tool": "get_dict", "args": {"expand": false}}],
+      "read": ["foam_info", "list_*", "case_summary", "validate_case", "compare_cases", "read_*", "job_status", "solver_progress", "geometry_info", "flow_calculator", "field_stats", {"tool": "get_dict", "args": {"expand": false}}],
       "critical": ["clean_case", "delete_case", "stop_job", {"tool": "create_case", "args": {"overwrite": true}}]
     },
+    "registry": {"source": "github.com/0xFFD/openfoam-mcp", "version": "pinned commit", "pinned_commit": "f7bef83bc7d95739c2884d344059dce97a412361", "license": "MIT", "license_review": "not reviewed", "workspace_policy": "Cases stay in ~/aerora-cfd. Case scripts are off"},
     "actions": [{"label": "OpenFOAM version", "tool": "foam_info"}, {"label": "List cases", "tool": "list_cases"}]
   },
   "debugger": {
@@ -146,6 +155,41 @@
       "read": ["list_probes", "probe_info", "get_status", "read_memory", "diagnose_fault", "unwind_exception", "flash_verify", "rtt_channels", "rtt_read"],
       "critical": ["write_memory", "flash_erase", "flash_program", "run_firmware"]
     },
+    "registry": {"source": "github.com/Adancurusul/embedded-debugger-mcp", "version": "pinned commit", "pinned_commit": "b6d4d8b3c35178104c2e45a7a180cca1f8adf81a", "license": "Not checked here", "license_review": "not reviewed", "workspace_policy": "Works on real hardware. Flashing goes only through flash_board"},
     "actions": [{"label": "Find probes", "tool": "list_probes"}]
+  },
+  "ros2": {
+    "label": "ROS 2",
+    "area": "simulation",
+    "enabled": false,
+    "about": "Nodes, topics, services and launch files of a ROS 2 workspace.",
+    "setup": "No ROS 2 server has been reviewed or installed for Aerora yet. config/engineering-mcp-catalog.json names a candidate. Topics and actions can move hardware, so test it in simulation first.",
+    "timeout": 600,
+    "policy": {},
+    "registry": {
+      "source": "no server chosen",
+      "version": "none",
+      "license": "Not checked here",
+      "license_review": "not reviewed",
+      "workspace_policy": "A simulated workspace only"
+    },
+    "actions": []
+  },
+  "gazebo": {
+    "label": "Gazebo and SITL",
+    "area": "simulation",
+    "enabled": false,
+    "about": "Worlds, vehicles and autopilot runs in Gazebo.",
+    "setup": "No Gazebo server has been chosen for Aerora yet. Choose one with the mcp-repo-evaluation skill, then add it here with its approval rules.",
+    "timeout": 3600,
+    "policy": {},
+    "registry": {
+      "source": "no server chosen",
+      "version": "none",
+      "license": "Not checked here",
+      "license_review": "not reviewed",
+      "workspace_policy": "A simulated workspace only"
+    },
+    "actions": []
   }
 }

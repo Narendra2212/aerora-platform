@@ -36,13 +36,32 @@ for name,fm in agent_frontmatter.items():
         assert tool in server_tools, (name, tool)
 specialist_task_tools={"engineeringos_claim_task", "engineeringos_heartbeat_task", "engineeringos_report_task_event", "engineeringos_attach_task_evidence"}
 cto_tools=set(re.findall(r'mcp__aerora__(\w+)', agent_frontmatter['aerora-cto']))
+steering={"engineeringos_create_task", "engineeringos_assign_review", "engineeringos_steer_task", "engineeringos_recommend_release"}
+assert steering <= cto_tools, steering-cto_tools
 assert not (specialist_task_tools & cto_tools), "The shared CTO identity must not receive specialist mutation tools"
 for name in names - {"aerora-cto"}:
     specialist_tools=set(re.findall(r'mcp__aerora__(\w+)', agent_frontmatter[name]))
     assert specialist_task_tools <= specialist_tools, (name, specialist_task_tools-specialist_tools)
+    assert not (steering & specialist_tools), (name, "only the CTO may delegate and steer")
+    assert ("engineeringos_submit_review" in specialist_tools) == (name == "independent-verifier"), name
+# Workflow templates and gates must name real agents, connectors and earlier steps.
+workflows=json.loads((root/'config/engineering-workflows.json').read_text(encoding='utf-8'))['workflows']
+connectors=set(json.loads((root/'config/connectors.json').read_text(encoding='utf-8')))|{'aerora'}
+assert len({w['id'] for w in workflows})==len(workflows)
+for w in workflows:
+    seen=set()
+    for s in w['steps']:
+        assert s['agent'] in names-{'aerora-cto'}, (w['id'], s['agent'])
+        assert {t.split(':')[0] for t in s['tools']} <= connectors, (w['id'], s['id'], s['tools'])
+        assert set(s.get('depends_on', [])) <= seen and s['id'] not in seen, (w['id'], s['id'])
+        assert s['risk'] in ('read','write','critical') and s['outputs'] and s['verification'] and s['rollback'], (w['id'], s['id'])
+        seen.add(s['id'])
+gates=json.loads((root/'config/engineering-gates.json').read_text(encoding='utf-8'))['gates']
+for g in gates:
+    assert set(g.get('agents_any', [])) <= names, g['id']
 for p in (root/'config').glob('*.json'):
     json.loads(p.read_text(encoding='utf-8'))
 json.loads((root/'.claude/settings.engineering.fragment.json').read_text(encoding='utf-8'))
 if (root/'.claude/settings.json').exists():
     json.loads((root/'.claude/settings.json').read_text(encoding='utf-8-sig'))
-print(f"OK: {len(agent_files)} agent definitions, {len(skill_dirs)} skills, CTO-only spawning, MCP names match server source, JSON configuration valid.")
+print(f"OK: {len(agent_files)} agent definitions, {len(skill_dirs)} skills, {len(workflows)} workflows, {len(gates)} gates, CTO-only spawning, MCP names match server source, JSON configuration valid.")

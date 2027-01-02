@@ -20,6 +20,7 @@ a { color: var(--accent); }
 .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px; }
 .bar h1 { margin-right: auto; }
 button, input, select, textarea { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 6px 11px; }
+.bar select { max-width: 100%; }
 button { cursor: pointer; } button:hover { border-color: var(--accent); }
 button.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 button:disabled { opacity: .55; cursor: default; }
@@ -61,9 +62,15 @@ code { font-family: Consolas, monospace; }
 .engineering-node:focus { outline: none; }
 .engineering-node text { fill: var(--text); font: 12px/1.3 "Segoe UI", system-ui, sans-serif; }
 .engineering-node .engineering-node-title { font-weight: 700; }
-.engineering-node .engineering-node-objective, .engineering-node .engineering-node-owner { fill: var(--muted); }
-.engineering-node-completed rect { stroke: var(--green); }
-.engineering-node-failed rect, .engineering-node-unknown rect { stroke: var(--red); }
-.engineering-node-blocked rect, .engineering-node-review_required rect, .engineering-node-cancel_requested rect { stroke: var(--amber); }
+.engineering-node .engineering-node-owner { fill: var(--muted); }
+.engineering-node .engineering-node-state { font-weight: 600; }
+.engineering-node-verified rect, .engineering-node-released rect { stroke: var(--green); }
+.engineering-node-failed rect, .engineering-node-unknown rect, .engineering-node-requires_reconciliation rect, .engineering-node-stale rect { stroke: var(--red); }
+.engineering-node-leased rect, .engineering-node-running rect { stroke: var(--accent); stroke-width: 2.5; }
+.engineering-node-blocked rect, .engineering-node-review_required rect, .engineering-node-cancel_requested rect, .engineering-node-awaiting_approval rect, .engineering-node-waiting_for_input rect { stroke: var(--amber); }
+.engineering-node-cancelled { opacity: .55; }
+.tabs { display: flex; flex-wrap: wrap; gap: 2px 4px; border-bottom: 1px solid var(--line); margin-bottom: 18px; }
+.tabs button { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 7px 10px; color: var(--muted); }
+.tabs button[aria-selected="true"] { color: var(--text); border-color: var(--accent); font-weight: 600; }
 td input[type="checkbox"] { width: 16px; height: 16px; } ul { margin: 6px 0; padding-left: 20px; }
 .scroll + :is(.panel, .bar, .scroll) { margin-top: 12px; } .scroll + :is(p, details, button) { margin-top: 10px; }

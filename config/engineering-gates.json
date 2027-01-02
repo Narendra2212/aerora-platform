@@ -1,0 +1,156 @@
+{
+  "schema_version": "1.0",
+  "scope": "engineering-only",
+  "about": "Each gate is a decision of the human engineering owner. Aerora checks the conditions when the release is proposed and again when it is decided. None of them allows arming, take-off or flight.",
+  "gates": [
+    {
+      "id": "cad-approval",
+      "label": "CAD approval",
+      "about": "This CAD revision becomes the baseline for other work.",
+      "artifact_types": [
+        "cad_model"
+      ],
+      "agents_any": [
+        "fusion-cad",
+        "solidworks-cad",
+        "freecad-cad",
+        "mechanical-lead"
+      ],
+      "independent_task": true,
+      "requires": []
+    },
+    {
+      "id": "structural-review",
+      "label": "Structural review",
+      "about": "The structure holds its supplied loads for this exact CAD revision.",
+      "artifact_types": [
+        "cad_model",
+        "simulation_result"
+      ],
+      "agents_any": [
+        "structural-fea",
+        "modal-vibration",
+        "cfd-aerodynamics"
+      ],
+      "independent_task": true,
+      "requires": [
+        "Maximum take-off mass"
+      ]
+    },
+    {
+      "id": "electrical-review",
+      "label": "Electrical review",
+      "about": "The schematic and its power design may go on to layout or build.",
+      "artifact_types": [
+        "pcb_source"
+      ],
+      "agents_any": [
+        "kicad-schematic",
+        "power-electronics",
+        "pcb-systems",
+        "battery-power"
+      ],
+      "independent_task": true,
+      "requires": []
+    },
+    {
+      "id": "pcb-fabrication",
+      "label": "PCB fabrication release",
+      "about": "The fabrication files of this exact board may be ordered. The order itself is placed by a person.",
+      "artifact_types": [
+        "pcb_source",
+        "gerber",
+        "bom"
+      ],
+      "agents_any": [
+        "kicad-layout",
+        "pcb-systems"
+      ],
+      "independent_task": true,
+      "requires": []
+    },
+    {
+      "id": "firmware-release",
+      "label": "Firmware release",
+      "about": "This exact image may be used on a bench. It does not allow flashing.",
+      "artifact_types": [
+        "firmware_source",
+        "firmware_binary",
+        "test_report"
+      ],
+      "agents_any": [
+        "stm32-firmware",
+        "firmware-architect",
+        "motor-control"
+      ],
+      "independent_task": true,
+      "requires": []
+    },
+    {
+      "id": "hardware-flash",
+      "label": "Hardware flash",
+      "about": "This exact image may be written to the named board. Each flash still needs its own critical approval.",
+      "artifact_types": [
+        "firmware_binary",
+        "test_report"
+      ],
+      "agents_any": [
+        "stm32-firmware",
+        "hardware-bringup"
+      ],
+      "independent_task": true,
+      "requires": []
+    },
+    {
+      "id": "hil-testing",
+      "label": "HIL testing",
+      "about": "The bench campaign is complete for these exact revisions.",
+      "artifact_types": [
+        "hil_log",
+        "test_report"
+      ],
+      "agents_any": [
+        "hil-bench",
+        "sil-mil-testing"
+      ],
+      "independent_task": true,
+      "requires": [
+        "hil_limits"
+      ]
+    },
+    {
+      "id": "manufacturing-readiness",
+      "label": "Manufacturing readiness",
+      "about": "The build package may be used for production.",
+      "artifact_types": [
+        "drawing",
+        "bom",
+        "manufacturing_instruction"
+      ],
+      "agents_any": [
+        "manufacturing-engineer",
+        "dfm-dfa"
+      ],
+      "independent_task": true,
+      "requires": [
+        "Maximum take-off mass"
+      ]
+    },
+    {
+      "id": "certification-evidence",
+      "label": "Certification evidence",
+      "about": "The evidence package may be given to the authority. This is not a statement of compliance.",
+      "artifact_types": [
+        "certification_evidence"
+      ],
+      "agents_any": [
+        "engineering-certification"
+      ],
+      "independent_task": true,
+      "requires": [
+        "Maximum take-off mass",
+        "cg_limits"
+      ]
+    }
+  ]
+}

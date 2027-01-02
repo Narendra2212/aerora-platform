@@ -55,6 +55,8 @@ def create_app(store: Store, hub: Hub, ui_token: str, agent_token: str, port: in
     def actor(req: Request) -> str | None:
         bearer = req.headers.get("authorization", "").removeprefix("Bearer ")
         agent = "".join(c for c in req.headers.get("x-agent", "claude") if c.isalnum() or c in "-_")[:40]
+        if agent in sv.engineeringos.agent_names():
+            agent = f"unverified-{agent}"  # anyone can send this header; only an issued token makes somebody a registered agent
         if network:
             if bearer:
                 if bound_agent := sv.engineeringos.agent_for_token(bearer):
@@ -173,7 +175,7 @@ def create_app(store: Store, hub: Hub, ui_token: str, agent_token: str, port: in
 
     async def runs(req, who, b):
         if req.method == "POST":
-            return await hub.request(who, b["connector"], b["tool"], b.get("args"), b.get("reason", ""))
+            return await hub.request(who, b["connector"], b["tool"], b.get("args"), b.get("reason", ""), b.get("task_id") or None)
         return hub.runs(req.query_params.get("status"))
 
     async def run(req, who, b):
@@ -394,88 +396,147 @@ def create_app(store: Store, hub: Hub, ui_token: str, agent_token: str, port: in
     async def agent_settings(req, who, b):
         return sv.agents.save_settings(who, b)
 
-    # ---- EngineeringOS task, event and review records ----
-    async def engineeringos(req, who, b):
-        overview = sv.engineeringos.overview()
-        overview["connectors"] = hub.overview()
-        return overview
+    # ---- EngineeringOS: every rule is in the supervisor, so each route only hands over the request ----
+    eos, work = sv.engineeringos, sv.execution
 
-    async def engineeringos_agents(req, who, b):
-        return sv.engineeringos.registry()
-
-    async def engineeringos_agent_tokens(req, who, b):
-        if req.method == "GET":
-            return sv.engineeringos.list_agent_tokens(who)
-        return sv.engineeringos.issue_agent_token(who, req.path_params["agent"])
-
-    async def engineeringos_agent_token_revoke(req, who, b):
-        return sv.engineeringos.revoke_agent_token(who, req.path_params["token_id"])
-
-    def scoped_engineering_agent(who):
+    def holder(who):
+        """The specialist behind an issued token. A shared token names nobody."""
         prefix = "agent:engineeringos/"
-        return who.removeprefix(prefix) if who.startswith(prefix) else None
+        if not who.startswith(prefix):
+            raise RuleError("A person-issued specialist identity token is required for this")
+        return who.removeprefix(prefix)
 
-    async def engineeringos_tasks(req, who, b):
+    async def eos_overview(req, who, b):
+        return eos.overview() | {"connectors": eos.governance.connectors(hub), "execution": work.settings(), "backends": await thread(work.backends), "agents_on": sv.agents.settings()["on"]}
+
+    async def eos_agents(req, who, b):
+        return eos.registry()
+
+    async def eos_fleet(req, who, b):
+        return await thread(work.fleet)
+
+    async def eos_tokens(req, who, b):
+        return eos.list_agent_tokens(who) if req.method == "GET" else eos.issue_agent_token(who, req.path_params["agent"])
+
+    async def eos_token_revoke(req, who, b):
+        return eos.revoke_agent_token(who, req.path_params["token_id"])
+
+    async def eos_control(req, who, b):
+        return eos.control(who, b.get("action")) if req.method == "POST" else eos.status()
+
+    async def eos_check_now(req, who, b):
+        if eos.status()["state"] not in ("running", "error"):
+            raise RuleError("The supervisor is not running. Start it first")
+        return await thread(eos.tick)
+
+    async def eos_execution(req, who, b):
+        return work.save_settings(who, b) if req.method == "POST" else {"settings": work.settings(), "backends": await thread(work.backends)}
+
+    async def eos_cto(req, who, b):
+        return work.start_cto(who, b.get("text"))
+
+    async def eos_tasks(req, who, b):
         if req.method == "GET":
-            return sv.engineeringos.list()
-        return sv.engineeringos.create(who, objective=b.get("objective"), accountable_agent=b.get("accountable_agent"),
-                                       requesting_agent=b.get("requesting_agent", "aerora-cto"), human_owner=b.get("human_owner"),
-                                       baseline=b.get("baseline"), dependencies=b.get("dependencies", []), contract=b.get("contract"))
+            return eos.list()
+        return eos.create(who, objective=b.get("objective"), accountable_agent=b.get("accountable_agent"), requesting_agent=b.get("requesting_agent", "aerora-cto"), human_owner=b.get("human_owner") or (who if is_human(who) else None),
+                          baseline=b.get("baseline"), dependencies=b.get("dependencies", []), contract=b.get("contract"), title=b.get("title", ""), domain=b.get("domain", ""), priority=b.get("priority", 3), deadline_at=b.get("deadline_at"))
 
-    async def engineeringos_task(req, who, b):
-        return sv.engineeringos.get(req.path_params["task_id"])
+    async def eos_task(req, who, b):
+        tid = req.path_params["task_id"]
+        if req.method == "PATCH":
+            eos.update(who, tid, **{k: b[k] for k in ("title", "priority", "deadline_at", "budget", "add_dependency", "remove_dependency", "note") if k in b})
+        return await thread(eos.detail, tid)
 
-    async def engineeringos_lease(req, who, b):
-        task_id = req.path_params["task_id"]
-        agent = scoped_engineering_agent(who)
-        if not agent:
-            raise RuleError("A person-issued specialist identity token is required to claim or heartbeat a task")
-        if b.get("heartbeat") is True:
-            return sv.engineeringos.heartbeat(who, task_id, agent)
-        return sv.engineeringos.claim(who, task_id, agent, b.get("lease_seconds"))
+    steps = {
+        "cancel": lambda who, t, b: work.cancel(who, t, b.get("note", "")), "start": lambda who, t, b: work.dispatch(who, t), "pause": lambda who, t, b: eos.pause(who, t, b.get("note", "")), "resume": lambda who, t, b: eos.resume(who, t),
+        "hold": lambda who, t, b: eos.hold(who, t, b.get("reason", "")), "retry": lambda who, t, b: eos.retry(who, t, b.get("note", "")), "revision": lambda who, t, b: eos.request_revision(who, t, b.get("note", "")),
+        "input": lambda who, t, b: eos.provide_input(who, t, b.get("answers")), "manual": lambda who, t, b: eos.set_manual(who, t, b.get("note", "")), "rebaseline": lambda who, t, b: eos.rebaseline(who, t, b.get("baseline"), b.get("note", "")),
+        "reconcile": lambda who, t, b: eos.reconcile(who, t, b.get("outcome"), b.get("evidence_ids", []), b.get("artifact_hashes", []), b.get("note", "")),
+        "lease": lambda who, t, b: eos.heartbeat(who, t, holder(who)) if b.get("heartbeat") is True else eos.claim(who, t, holder(who), b.get("lease_seconds")),
+        "evidence": lambda who, t, b: (is_human(who) or holder(who)) and eos.attach_evidence(who, t, b.get("evidence_ref", ""), b.get("role", "output")),
+    }
 
-    async def engineeringos_cancel(req, who, b):
-        return sv.engineeringos.cancel(who, req.path_params["task_id"], b.get("note", ""))
+    async def eos_task_step(req, who, b):
+        step = req.path_params["step"]
+        if step not in steps:
+            raise KeyError(step)
+        return steps[step](who, req.path_params["task_id"], b)
 
-    async def engineeringos_reconcile(req, who, b):
-        return sv.engineeringos.reconcile(who, req.path_params["task_id"], b.get("outcome"), b.get("evidence_ids", []), b.get("artifact_hashes", []), b.get("note", ""))
-
-    async def engineeringos_event(req, who, b):
+    async def eos_events(req, who, b):
         if req.method == "GET":
-            return sv.engineeringos.events(req.path_params["task_id"])
-        if not is_human(who) and not scoped_engineering_agent(who):
-            raise RuleError("A person-issued specialist identity token is required to report task events")
-        return sv.engineeringos.ingest(who, req.path_params["task_id"], b.get("event_id"), b.get("event_type"), b.get("payload", {}), b.get("occurred_at"))
+            return eos.events(req.path_params["task_id"], internal=req.query_params.get("all") == "1")
+        if not is_human(who):
+            holder(who)
+        return eos.ingest(who, req.path_params["task_id"], b.get("event_id"), b.get("event_type"), b.get("payload", {}), b.get("occurred_at"))
 
-    async def engineeringos_evidence(req, who, b):
-        if not is_human(who) and not scoped_engineering_agent(who):
-            raise RuleError("A person-issued specialist identity token is required to attach task evidence")
-        return sv.engineeringos.attach_evidence(who, req.path_params["task_id"], b.get("evidence_ref", ""), b.get("role", "output"))
+    async def eos_timeline(req, who, b):
+        q = req.query_params
+        return await thread(lambda: eos.monitor.timeline(limit=q.get("limit", 200), **{k: q.get(k) or None for k in ("agent", "domain", "task", "connector", "type", "severity", "since", "until")}))
 
-    async def engineeringos_reviews(req, who, b):
+    async def eos_findings(req, who, b):
+        return eos.monitor.open()
+
+    async def eos_report(req, who, b):
+        return await thread(lambda: eos.monitor.report(eos.governance.connectors(hub)))
+
+    async def eos_reviews(req, who, b):
         if req.method == "GET":
-            return sv.engineeringos.reviews(req.query_params.get("status"))
-        return sv.engineeringos.request_review(who, b.get("task_id", ""), b.get("reviewer", ""), b.get("evidence", []), b.get("note", ""))
+            return eos.reviews(req.query_params.get("status"))
+        return eos.request_review(who, b.get("task_id", ""), b.get("reviewer", ""), b.get("evidence", []), b.get("note", ""))
 
-    async def engineeringos_workflows(req, who, b):
+    async def eos_review_step(req, who, b):
+        rid, step = int(req.path_params["review_id"]), req.path_params["step"]
+        if step == "decide":
+            return eos.decide_review(who, rid, b.get("result"), b.get("evidence", []), b.get("note", ""))
+        if step == "start":
+            return work.start_review(who, rid)
+        raise KeyError(step)
+
+    async def eos_artifacts(req, who, b):
         if req.method == "GET":
-            return sv.engineeringos.workflows()
-        return sv.engineeringos.run_workflow(who, b.get("template_id", ""), b.get("human_owner", who), b.get("baseline", {}), b.get("inputs", {}))
+            return eos.artifacts.list(task_id=req.query_params.get("task"), name=req.query_params.get("name"), status=req.query_params.get("status"))
+        if not is_human(who):
+            holder(who)
+        return await thread(lambda: eos.artifacts.register(who, name=b.get("name"), revision=b.get("revision"), type=b.get("type"), path=b.get("path"), evidence_ref=b.get("evidence_ref"), storage=b.get("storage"), digest=b.get("sha256"),
+                                                           task_id=b.get("task_id"), domain=b.get("domain", ""), tool=b.get("tool", ""), inputs=b.get("inputs", [])))
 
-    async def engineeringos_workflow_templates(req, who, b):
-        return sv.engineeringos.workflow_templates()
+    async def eos_sources(req, who, b):
+        if req.method == "GET":
+            return eos.artifacts.sources()
+        if not is_human(who):
+            raise RuleError("Only a person can record that a source changed")
+        return eos.artifacts.set_source(who, b.get("name"), b.get("revision"))
 
-    async def engineeringos_workflow(req, who, b):
-        matches = [w for w in sv.engineeringos.workflows() if w["id"] == req.path_params["workflow_id"]]
-        if not matches:
-            raise KeyError(req.path_params["workflow_id"])
-        return matches[0]
+    async def eos_impact(req, who, b):
+        return await thread(eos.artifacts.impact, req.query_params.get("source", ""))
 
-    async def engineeringos_workflow_execute(req, who, b):
-        return await sv.engineeringos_execution.start_workflow(who, req.path_params["workflow_id"])
+    async def eos_requirements(req, who, b):
+        return eos.governance.resolve(who, b.get("item"), b.get("value"), b.get("decision_ref")) if req.method == "POST" else eos.governance.requirements()
 
-    async def engineeringos_review_decide(req, who, b):
-        return sv.engineeringos.decide_review(who, int(req.path_params["review_id"]), b.get("result"), b.get("evidence", []), b.get("note", ""))
+    async def eos_releases(req, who, b):
+        if req.method == "POST":
+            return eos.governance.recommend(who, b.get("gate"), b.get("task_ids"), b.get("note", ""))
+        return {"gates": eos.governance.gates(), "releases": eos.governance.releases()}
+
+    async def eos_release_decide(req, who, b):
+        return eos.governance.decide(who, req.path_params["release_id"], b.get("approve") is True, b.get("confirm", ""), b.get("note", ""))
+
+    async def eos_connectors(req, who, b):
+        return eos.governance.connectors(hub)
+
+    async def eos_probe(req, who, b):
+        return await eos.governance.probe(who, hub, req.path_params["cid"])
+
+    async def eos_workflows(req, who, b):
+        if req.method == "GET":
+            return eos.workflows()
+        return eos.run_workflow(who, b.get("template_id", ""), b.get("human_owner") or who, b.get("baseline", {}), b.get("inputs", {}), b.get("budget_usd"))
+
+    async def eos_templates(req, who, b):
+        return eos.workflow_templates()
+
+    async def eos_workflow(req, who, b):
+        return eos.workflow(req.path_params["workflow_id"])
 
     # ---- adding tools ----
     async def tool_setup(req, who, b):
@@ -508,7 +569,7 @@ def create_app(store: Store, hub: Hub, ui_token: str, agent_token: str, port: in
 
     async def asset(req: Request):
         name = req.path_params["name"]
-        if name not in ("app.js", "pages.js", "style.css"):
+        if name not in ("app.js", "pages.js", "engineering.js", "style.css"):
             return Response("Not found", 404)
         return FileResponse(WEB / name, headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"})
 
@@ -543,18 +604,19 @@ def create_app(store: Store, hub: Hub, ui_token: str, agent_token: str, port: in
         r("/production", production_page), r("/work", work_start, ("POST",)), r("/work/{ref}/sign", work_sign, ("POST",)), r("/fleet", fleet_page, ("GET", "POST")), r("/fleet/{ref}/done", fleet_done, ("POST",), True),
         r("/builds", builds), r("/security", security), r("/security/verify", security_verify, ("POST",)),
         r("/agents", agents), r("/agents/start", agents, ("POST",), True), r("/agents/settings", agent_settings, ("POST",), admin=True), r("/agents/{rid:int}", agent_job), r("/agents/{rid:int}/{step}", agent_step, ("POST",), True),
-        r("/engineeringos", engineeringos), r("/engineeringos/agents", engineeringos_agents), r("/engineeringos/tasks", engineeringos_tasks, ("GET", "POST")),
-        r("/engineeringos/agents/tokens", engineeringos_agent_tokens, ("GET",), admin=True),
-        r("/engineeringos/agents/{agent}/token", engineeringos_agent_tokens, ("POST",), admin=True),
-        r("/engineeringos/agents/tokens/{token_id}", engineeringos_agent_token_revoke, ("DELETE",), admin=True),
-        r("/engineeringos/tasks/{task_id}", engineeringos_task), r("/engineeringos/tasks/{task_id}/lease", engineeringos_lease, ("POST",)),
-        r("/engineeringos/tasks/{task_id}/cancel", engineeringos_cancel, ("POST",)), r("/engineeringos/tasks/{task_id}/reconcile", engineeringos_reconcile, ("POST",)),
-        r("/engineeringos/tasks/{task_id}/events", engineeringos_event, ("GET", "POST")), r("/engineeringos/tasks/{task_id}/evidence", engineeringos_evidence, ("POST",)),
-        r("/engineeringos/reviews", engineeringos_reviews, ("GET", "POST")),
-        r("/engineeringos/reviews/{review_id:int}/decide", engineeringos_review_decide, ("POST",)),
-        r("/engineeringos/workflow-templates", engineeringos_workflow_templates), r("/engineeringos/workflows", engineeringos_workflows, ("GET", "POST")),
-        r("/engineeringos/workflows/{workflow_id}/execute", engineeringos_workflow_execute, ("POST",), True),
-        r("/engineeringos/workflows/{workflow_id}", engineeringos_workflow),
+        r("/engineeringos", eos_overview), r("/engineeringos/agents", eos_agents), r("/engineeringos/fleet", eos_fleet),
+        r("/engineeringos/agents/tokens", eos_tokens, admin=True), r("/engineeringos/agents/{agent}/token", eos_tokens, ("POST",), admin=True), r("/engineeringos/agents/tokens/{token_id}", eos_token_revoke, ("DELETE",), admin=True),
+        r("/engineeringos/supervisor", eos_control), r("/engineeringos/supervisor/control", eos_control, ("POST",), admin=True), r("/engineeringos/supervisor/check", eos_check_now, ("POST",), True),
+        r("/engineeringos/execution", eos_execution), r("/engineeringos/execution/settings", eos_execution, ("POST",), admin=True), r("/engineeringos/cto", eos_cto, ("POST",), True),
+        r("/engineeringos/tasks", eos_tasks, ("GET", "POST")), r("/engineeringos/tasks/{task_id}", eos_task, ("GET", "PATCH")),
+        r("/engineeringos/tasks/{task_id}/events", eos_events, ("GET", "POST")), r("/engineeringos/tasks/{task_id}/{step}", eos_task_step, ("POST",)),
+        r("/engineeringos/timeline", eos_timeline), r("/engineeringos/findings", eos_findings), r("/engineeringos/report", eos_report),
+        r("/engineeringos/reviews", eos_reviews, ("GET", "POST")), r("/engineeringos/reviews/{review_id:int}/{step}", eos_review_step, ("POST",)),
+        r("/engineeringos/artifacts", eos_artifacts, ("GET", "POST")), r("/engineeringos/sources", eos_sources, ("GET", "POST")), r("/engineeringos/impact", eos_impact),
+        r("/engineeringos/requirements", eos_requirements), r("/engineeringos/requirements/resolve", eos_requirements, ("POST",), True),
+        r("/engineeringos/releases", eos_releases, ("GET", "POST")), r("/engineeringos/releases/{release_id}/decide", eos_release_decide, ("POST",), True),
+        r("/engineeringos/connectors", eos_connectors), r("/engineeringos/connectors/{cid}/check", eos_probe, ("POST",), True),
+        r("/engineeringos/workflow-templates", eos_templates), r("/engineeringos/workflows", eos_workflows, ("GET", "POST")), r("/engineeringos/workflows/{workflow_id}", eos_workflow),
         r("/tools", tool_setup, admin=True), r("/tools/add", tool_setup, ("POST",), admin=True), r("/tools/{cid}/{step}", tool_change, ("POST",), admin=True),
         r("/sign-in", sign_in, ("POST",), public=True), r("/sign-out", sign_out, ("POST",)),
     ])

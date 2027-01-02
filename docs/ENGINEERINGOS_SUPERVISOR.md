@@ -1,59 +1,52 @@
-# EngineeringOS supervisor foundation
+# EngineeringOS supervisor
 
-## Current implementation
+## What it does
 
-`aerora.engineeringos.EngineeringSupervisor` is composed by `Services` and uses the existing `Store` SQLite database and audit chain. Its responsibility is durable orchestration state; `Agents` remains the current LLM executor and `Hub` remains the only connector execution and approval gateway.
+Every 20 seconds, while it runs, the supervisor:
 
-The additive schema contains `engineering_tasks`, `engineering_events`, `engineering_reviews`, `engineering_workflows` and `engineering_task_evidence`. Existing user records and runs are not rewritten. Startup schema application uses the store's existing `CREATE TABLE IF NOT EXISTS` pattern.
+1. matches tasks with the tool calls that the Hub recorded;
+2. marks expired leases and missed deadlines as `unknown`;
+3. compares evidence and artifact files with their recorded checksums;
+4. decides for each waiting task whether it is queued, blocked or waiting for input, and why;
+5. assigns an independent reviewer to finished work;
+6. updates workflow states and reads new lines of the Claude Code hook log;
+7. stores findings, each with a severity and a suggested action.
 
-Implemented operations:
+In the app it also continues work after an approval. When automatic starts are on, it starts agents too. If one check fails, that becomes a finding and the other checks still run.
 
-- Create a task with an accountable agent, requesting agent, human owner, baseline, dependencies and the required task contract fields.
-- Claim a task for its accountable agent with a bounded lease and renew the lease with a heartbeat.
-- Block claims while dependencies are incomplete; expired active leases become `unknown` through an explicit timeout event.
-- Ingest lifecycle events with stable event IDs and idempotent duplicate handling.
-- Validate evidence references against Aerora evidence records and current file checksums before accepting a verified review.
-- Detect duplicate objectives on the same baseline; block/unblock downstream tasks as dependencies change.
-- Request safe cancellation and reconcile an `unknown` outcome with a human decision and evidence.
-- Persist and launch versioned task DAGs from two engineering workflow templates.
-- Run a monitor loop inside Aerora's application lifecycle; persist its heartbeat and state and alert on expired leases or dependency blocks.
-- Run the monitor as a separate process with `aerora-supervisor --workspace <repository>`. It uses the same Aerora database as the desktop app, and an OS file lock ensures only one monitor ticks that database at a time. The desktop monitor waits in standby and takes over if the standalone process exits.
-- Expose read-only CTO MCP tools for EngineeringOS status, task lists, individual tasks and per-task event history. These call Aerora's authenticated API; they do not grant a specialist identity or mutation capability.
-- Let an Aerora administrator issue and revoke high-entropy, agent-bound tokens. Tokens are stored as hashes, their identity cannot be overridden by `X-Agent`, and the shared CTO token cannot claim specialist tasks.
-- Expose specialist MCP tools for task claim, heartbeat, lifecycle events and evidence attachment. Each write requires the specialist's own issued token and is checked against task ownership.
-- Show the agent registry, workflow runs, task dependency links, review queue, attached evidence, event history and current Hub connector states in the existing AI Agents page.
+## When it runs
 
-The standalone monitor can outlive the desktop app when launched as a separate process. Production auto-start and restart policy still need to be configured in the host's service manager. Person-issued tokens provide a safe identity boundary for manually launched specialist sessions, but the CTO's `Agent` subagent launch does not provision or pass those tokens. Workflow launch creates task plans but does not invoke specialist agents or connectors. Agent/model budget accounting, connector mutation reconciliation, and automated worker delegation remain outstanding. Evidence hashes are checked against current Aerora evidence records; there is no separate artifact registry or revision lineage model yet.
+| Situation | Monitoring |
+|---|---|
+| Aerora is open | In the app |
+| Aerora is closed and `aerora-supervisor` runs | In the separate program. It starts no agents and calls no tools |
+| Both run | One works and the other waits. A file lock decides |
+| Both are stopped | **None.** The page shows "not running" when the last heartbeat is too old |
 
-For a local run, install the project and start `aerora-supervisor --workspace <repository>`. On Windows, `scripts/install_engineeringos_supervisor_task.ps1` registers a per-user logon task with retries; `scripts/uninstall_engineeringos_supervisor_task.ps1` removes it. The daemon stays in standby if Aerora already owns the lock and takes over when the desktop app exits.
+Start, stop, pause and resume are on the Operations tab, for a person who is an administrator. The choice survives a restart.
 
-An administrator can issue a scoped token from AI Agents. The raw token is displayed once. Pass it as `AERORA_TOKEN` when launching that agent's Claude Code session; the shared `.mcp.json` configuration then uses the bound identity. Never put the token in Git, task text or audit notes. Revoke it from AI Agents if it is lost. Task mutation tools reject the shared CTO token.
+## The AI CTO
+
+The CTO (`aerora-cto`) plans, creates tasks, assigns reviews, sends work back and proposes releases. It cannot approve a tool call, do or verify work, give a task a model budget, change a baseline, settle an unknown outcome or a requirement, or release anything. Start it on the Operations tab, or with `claude --agent aerora-cto`.
 
 ## API
 
-All routes use the existing API authentication and audit model:
+All paths start with `/api/engineeringos`. "Person" excludes agents and tokens. "Admin" also needs the administrator role.
 
-| Method and route | Purpose |
-|---|---|
-| `GET /api/engineeringos` | Task counts, tasks, recent events, queued reviews and current Hub connector states. |
-| `GET /api/engineeringos/tasks` | List tasks. |
-| `POST /api/engineeringos/tasks` | Create a contract-bearing task. |
-| `GET /api/engineeringos/tasks/{task_id}` | Read one task. |
-| `POST /api/engineeringos/tasks/{task_id}/lease` | Claim or heartbeat a lease. |
-| `POST /api/engineeringos/tasks/{task_id}/events` | Ingest an idempotent lifecycle event. |
-| `GET /api/engineeringos/tasks/{task_id}/events` | Read the persisted event history for one task. |
-| `POST /api/engineeringos/tasks/{task_id}/evidence` | Attach a current Aerora evidence record and its hash to a task. |
-| `POST /api/engineeringos/tasks/{task_id}/cancel` | Cancel queued work or request safe cancellation of active work. |
-| `POST /api/engineeringos/tasks/{task_id}/reconcile` | Human reconciliation of an `unknown` outcome. |
-| `GET /api/engineeringos/reviews` | List reviews, optionally by status. |
-| `POST /api/engineeringos/reviews` | Assign an independent reviewer. |
-| `POST /api/engineeringos/reviews/{review_id}/decide` | Assigned reviewer records a review result. |
-| `GET /api/engineeringos/agents` | Read the 51-definition manifest and six in-app runtime roles, without claiming prompt definitions are runtime-verified. |
-| `GET /api/engineeringos/agents/tokens` | Administrator-only list of specialist token IDs and status; token secrets are never returned. |
-| `POST /api/engineeringos/agents/{agent}/token` | Administrator-only one-time issue of an agent-bound specialist token. |
-| `DELETE /api/engineeringos/agents/tokens/{token_id}` | Administrator-only token revocation. |
-| `GET /api/engineeringos/workflow-templates` | Read the two versioned workflow templates. |
-| `GET, POST /api/engineeringos/workflows` | List workflow runs or instantiate a dependency task plan from supplied inputs and baseline. |
-| `GET /api/engineeringos/workflows/{workflow_id}` | Read one workflow run. |
-
-These records do not approve Hub calls or release engineering artifacts. Existing human approvals remain separate.
+| Path | Methods | Use |
+|---|---|---|
+| (none) | GET | Overview for the dashboard |
+| `/agents`, `/fleet` | GET | Registry; live state of each agent |
+| `/agents/tokens`, `/agents/{agent}/token`, `/agents/tokens/{id}` | GET, POST, DELETE | Specialist tokens (admin) |
+| `/supervisor`, `/supervisor/control`, `/supervisor/check` | GET, POST, POST | State; start, stop, pause, resume (admin); check now (person) |
+| `/execution`, `/execution/settings`, `/cto` | GET, POST, POST | Limits and automatic starts (admin); start the CTO (person) |
+| `/tasks`, `/tasks/{id}` | GET, POST, PATCH | List, create, read, edit |
+| `/tasks/{id}/events` | GET, POST | History; report an event |
+| `/tasks/{id}/{step}` | POST | `start` `pause` `resume` `hold` `cancel` `retry` `revision` `input` `manual` `rebaseline` `reconcile` `lease` `evidence` |
+| `/reviews`, `/reviews/{id}/decide`, `/reviews/{id}/start` | GET, POST | Reviews |
+| `/artifacts`, `/sources`, `/impact` | GET, POST | Artifacts, current source revisions, what rests on a source |
+| `/requirements`, `/requirements/resolve` | GET, POST | Open requirements; settle a conflict (person) |
+| `/releases`, `/releases/{id}/decide` | GET, POST | Gates and proposals; decide (person) |
+| `/connectors`, `/connectors/{id}/check` | GET, POST | State; start the server and read its tools (person) |
+| `/workflow-templates`, `/workflows`, `/workflows/{id}` | GET, POST | Workflows |
+| `/timeline`, `/findings`, `/report` | GET | Events with filters, findings, operations report |

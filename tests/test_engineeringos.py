@@ -82,6 +82,7 @@ def test_changed_evidence_cannot_verify_task(store):
     task = create(sv)
     item = store.add_evidence("human:test", "log.csv", "Raw test log")
     (store.workspace / "log.csv").write_text("changed", encoding="utf-8")
+    sv.ingest("agent:independent-verifier", task["id"], "changed-start", "started")
     review = sv.request_review("agent:aerora-cto", task["id"], "human:reviewer")
     with pytest.raises(RuleError, match="missing, stale"):
         sv.decide_review("human:reviewer", review["id"], "verified", [item["ref"]])
@@ -211,6 +212,9 @@ def test_review_requires_independent_reviewer_and_evidence(store):
     task = create(sv)
     with pytest.raises(RuleError, match="different reviewer"):
         sv.request_review("agent:aerora-cto", task["id"], "independent-verifier")
+    with pytest.raises(RuleError, match="Only work that was done"):
+        sv.request_review("agent:aerora-cto", task["id"], "human:reviewer")
+    sv.ingest("agent:independent-verifier", task["id"], "review-start", "started")
     review = sv.request_review("agent:aerora-cto", task["id"], "human:reviewer")
     with pytest.raises(RuleError, match="Only the assigned"):
         sv.decide_review("human:other", review["id"], "verified", ["hash"])

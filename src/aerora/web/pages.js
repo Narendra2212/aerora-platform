@@ -167,77 +167,12 @@ async function securityPage() {
 
 /* ---- AI agents ---- */
 const dollars = (n) => `$${Number(n).toFixed(2)}`;
-function engineeringGraph(tasks) {
-  if (!tasks.length) return h("p", { className: "muted" }, "Create a workflow plan to see its dependency graph.");
-  const byId = new Map(tasks.map((task) => [task.id, task])), depths = new Map();
-  const depthOf = (task, path = new Set()) => {
-    if (depths.has(task.id)) return depths.get(task.id);
-    if (path.has(task.id)) return 0;
-    const next = new Set(path).add(task.id);
-    const depth = task.dependencies.reduce((value, id) => byId.has(id) ? Math.max(value, depthOf(byId.get(id), next) + 1) : value, 0);
-    depths.set(task.id, depth); return depth;
-  };
-  const levels = new Map();
-  for (const task of tasks) { const depth = depthOf(task); if (!levels.has(depth)) levels.set(depth, []); levels.get(depth).push(task); }
-  const positions = new Map(), gapX = 280, gapY = 118, nodeW = 236, nodeH = 84, maxDepth = Math.max(...levels.keys()), maxRows = Math.max(...[...levels.values()].map((items) => items.length));
-  for (const [depth, level] of levels) level.forEach((task, index) => positions.set(task.id, { x: 24 + depth * gapX, y: 24 + index * gapY }));
-  const width = 48 + (maxDepth + 1) * gapX, height = 48 + maxRows * gapY;
-  const make = (tag, attrs = {}, ...children) => { const el = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, value); el.append(...children); return el; };
-  const svg = make("svg", { viewBox: `0 0 ${width} ${height}`, width, height, role: "img", "aria-label": "Engineering task dependency graph" },
-    make("defs", {}, make("marker", { id: "engineering-arrow", viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 6, markerHeight: 6, orient: "auto-start-reverse" }, make("path", { d: "M 0 0 L 10 5 L 0 10 z", class: "engineering-edge-arrow" }))));
-  for (const task of tasks) for (const dependency of task.dependencies) {
-    const from = positions.get(dependency), to = positions.get(task.id); if (!from || !to) continue;
-    const x1 = from.x + nodeW, y1 = from.y + nodeH / 2, x2 = to.x, y2 = to.y + nodeH / 2, bend = Math.max(28, (x2 - x1) / 2);
-    svg.append(make("path", { d: `M ${x1} ${y1} C ${x1 + bend} ${y1}, ${x2 - bend} ${y2}, ${x2} ${y2}`, class: "engineering-edge", "marker-end": "url(#engineering-arrow)" }));
-  }
-  for (const task of tasks) {
-    const { x, y } = positions.get(task.id), node = make("g", { class: `engineering-node engineering-node-${task.status}`, role: "button", tabindex: "0", "aria-label": `${task.id}: ${task.objective}; ${words(task.status)}`, "data-task-id": task.id });
-    node.append(make("title", {}, document.createTextNode(`${task.id}: ${task.objective} (${words(task.status)})`)),
-      make("rect", { x, y, width: nodeW, height: nodeH, rx: 8 }),
-      make("text", { x: x + 12, y: y + 23, class: "engineering-node-title" }, document.createTextNode(`${task.id} · ${words(task.status)}`)),
-      make("text", { x: x + 12, y: y + 48, class: "engineering-node-objective" }, document.createTextNode(task.objective.length > 29 ? `${task.objective.slice(0, 28)}…` : task.objective)),
-      make("text", { x: x + 12, y: y + 68, class: "engineering-node-owner" }, document.createTextNode(task.accountable_agent)));
-    const openTask = () => { const details = document.getElementById(`engineering-task-${task.id}`); if (details) { details.open = true; details.scrollIntoView({ behavior: "smooth", block: "center" }); } };
-    node.addEventListener("click", openTask); node.addEventListener("keydown", (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openTask(); } }); svg.append(node);
-  }
-  return h("div", { className: "engineering-graph-scroll" }, svg);
-}
-async function agentsPage() {
+async function agentJobs() {
   const a = await api("/agents"), s = a.settings, role = choose(Object.entries(a.roles).map(([k, r]) => [k, r.label]), "Agent"), task = h("textarea", { "aria-label": "Job" }), about = h("div");
-  const eos = await api("/engineeringos");
-  const tokens = meta.admin ? await api("/engineeringos/agents/tokens") : [];
-  const workflow = choose(eos.workflow_templates.map((w) => [w.id, w.name]), "Workflow template"), owner = typed("text", "Human owner", { value: meta.actor?.startsWith("human:") ? meta.actor : "" }), baseline = h("textarea", { "aria-label": "Exact source baseline JSON", placeholder: '{"fusion_design_revision":"..."}' }), inputs = h("textarea", { "aria-label": "Supplied workflow inputs JSON", placeholder: '{"fusion_design_revision":"..."}' });
-  const tokenAgent = choose(eos.registry.agents.map((agent) => [agent.name, agent.name]), "Specialist agent");
   const draw = () => { const r = a.roles[role.value]; about.replaceChildren(h("p", {}, r.about), h("p", { className: "muted" }, "For example: ", r.examples.map((x, i) => [i > 0 && " ", h("button", { type: "button", className: "text", onclick: () => { task.value = x; task.focus(); } }, x)]))); };
   role.addEventListener("change", draw); draw();
   if (a.runs.some((r) => r.status === "running")) refreshSoon();
-  return [bar("AI agents and EngineeringOS", action("Refresh", render)), h("p", {}, "Each agent reads records and tools, works a problem through and prepares the next step. Anything that changes a design, a board or a file outside the records waits for you under ", h("a", { href: "#approvals" }, "Approvals"), "."),
-    section("EngineeringOS task and review queue", h("p", { className: "muted" }, `Supervisor monitor: ${words(eos.supervisor.state)}. Registry: ${eos.registry.agent_count || 0} Claude Code definitions; runtime execution remains separately verified.`),
-      h("div", { className: "facts" }, ...Object.entries(eos.counts).filter(([, n]) => n).map(([k, n]) => h("span", {}, h("b", {}, String(n)), ` ${words(k)}`))),
-      h("h3", {}, "Connector health"), h("p", { className: "muted" }, "These are the current Aerora Hub states. Off means no live session is connected; enabled configuration alone does not verify availability."),
-      table(["Connector", "Area", "Enabled", "Connection", "Tools", "Status"], eos.connectors.map((c) => [c.label, c.area || "—", c.enabled ? "Yes" : "No", status(c.state), c.tools, c.error || c.about || ""]), "No connectors are configured."),
-      h("details", {}, h("summary", {}, "Agent registry and runtime roles"), table(["Agent", "Domain", "Definition", "Runtime verified"], eos.registry.agents.map((x) => [x.name, x.department, x.definition_available ? x.execution_backend : "Definition missing", x.runtime_verified ? "Yes" : "No"]), "Registry unavailable."),
-        h("p", { className: "muted" }, `Existing in-app roles: ${eos.registry.in_app_roles.map((x) => x.name).join(", ")}.`)),
-      meta.admin && section("Specialist identity tokens", h("p", { className: "muted" }, "Issue a token only for a specialist runtime you intend to start. The token is shown once, is bound to one registry identity, and can claim only that agent's assigned tasks."),
-        h("div", { className: "bar" }, tokenAgent, action("Issue specialist token", async () => { try { const issued = await api(`/engineeringos/agents/${encodeURIComponent(tokenAgent.value)}/token`, {}, "POST"); show(h("h2", {}, `Token for ${issued.agent_name}`), h("p", {}, "Copy this token now. It cannot be retrieved later; revoke it here if it is lost."), h("pre", { style: "white-space:pre-wrap;overflow-wrap:anywhere" }, issued.token), closeButton()); render(); } catch (err) { toast(err.message); } }, { className: "primary" })),
-        table(["Agent", "Created", "State", ""], tokens.map((token) => [token.agent_name, when(token.created_at), token.revoked_at ? status("revoked") : status("active"), !token.revoked_at && action("Revoke", async () => { if (!window.confirm(`Revoke the token for ${token.agent_name}?`)) return; await api(`/engineeringos/agents/tokens/${token.token_id}`, {}, "DELETE"); toast("Specialist token revoked"); render(); })]), "No specialist tokens have been issued.")),
-      section("Create a workflow task plan", h("p", { className: "muted" }, "Supply exact revisions and the template's required inputs. This records a dependency plan; it does not start connectors or physical operations."),
-        h("div", { className: "fields" }, labelled("Template", workflow), labelled("Human owner", owner), labelled("Exact source baseline (JSON)", baseline), labelled("Required inputs (JSON)", inputs)),
-        action("Create workflow plan", async () => { try { const r = await api("/engineeringos/workflows", { template_id: workflow.value, human_owner: owner.value.trim(), baseline: JSON.parse(baseline.value || "{}"), inputs: JSON.parse(inputs.value || "{}") }); toast(`Created ${r.id} with ${r.task_ids.length} task records`); render(); } catch (err) { toast(err.message); } }, { className: "primary" })),
-      h("h3", {}, "Workflow dependency graph"), h("p", { className: "muted" }, "Select a task to open its baseline, contract, evidence and event history."), engineeringGraph(eos.tasks),
-      h("h3", {}, "Task dependency map and evidence"), table(["Task", "Accountable agent", "State", "Owner", "Blocked by", "Details"], eos.tasks.map((t) => {
-        const dependencies = t.dependencies.map((id) => { const dep = eos.tasks.find((item) => item.id === id); return dep ? `${id} (${words(dep.status)})` : id; });
-        const events = eos.events.filter((event) => event.task_id === t.id);
-        return [h("div", {}, h("b", {}, t.id), h("div", {}, t.objective)), t.accountable_agent, status(t.status), t.human_owner, dependencies.join(", ") || "None",
-          h("details", { id: `engineering-task-${t.id}` }, h("summary", {}, "Inspect"), h("p", { className: "muted" }, `Revision ${t.revision}; lease ${t.lease_owner || "none"}; heartbeat ${when(t.heartbeat_at) || "not recorded"}.`),
-            h("h4", {}, "Exact baseline"), h("pre", {}, JSON.stringify(t.baseline, null, 2)), h("h4", {}, "Task contract"), h("pre", {}, JSON.stringify(t.contract, null, 2)),
-            h("h4", {}, "Attached evidence"), table(["Reference", "Role", "SHA-256", "Attached"], t.evidence.map((item) => [item.evidence_ref, item.role, item.sha256, when(item.attached_at)]), "No evidence attached."),
-            h("h4", {}, "Event history"), table(["Time", "Event", "Actor", "Payload"], events.map((event) => [when(event.occurred_at), event.event_type, event.actor, JSON.stringify(event.payload)]), "No events recorded."))];
-      }), "No EngineeringOS tasks yet."),
-      h("h3", {}, "Workflow runs"), table(["Workflow", "Template revision", "State", "Tasks", "Action"], eos.workflows.map((w) => [w.id, `${w.template_id} @ ${w.template_revision}`, status(w.status), w.task_ids.length,
-        meta.admin && action("Run ready read-only tasks", async () => { try { const result = await api(`/engineeringos/workflows/${encodeURIComponent(w.id)}/execute`, {}, "POST"); toast(`${result.started.length} task(s) started; ${result.skipped.length} skipped`); render(); } catch (err) { toast(err.message); } }, { className: "primary" })]), "No workflow runs yet."),
-      eos.conflicts.length > 0 && h("p", { className: "amber" }, `Possible duplicate tasks: ${eos.conflicts.map((x) => x.tasks.join(" / ")).join(", ")}.`),
-      h("h3", {}, "Independent review queue"), table(["Task", "Reviewer", "Evidence", "State"], eos.reviews.map((r) => [r.task_id, r.reviewer, r.evidence.length ? r.evidence.join(", ") : "Required", status(r.status)]), "No reviews waiting.")),
+  return [h("p", {}, "Each agent reads records and tools, works a problem through and prepares the next step. Anything that changes a design, a board or a file outside the records waits for you under ", h("a", { href: "#approvals" }, "Approvals"), "."),
     h("div", { className: "facts" }, h("span", {}, h("b", {}, dollars(a.month_spent)), ` of ${dollars(s.month_usd)} spent this month`)),
     s.on ? section("Give an agent a job", labelled("Agent", role), about, labelled("Job", task), action("Start", async () => { const r = await api("/agents/start", { role: role.value, task: task.value }); await agentJob(r.id); render(); }, { className: "primary" })) : h("p", { className: "amber" }, meta.admin ? "The agents are off. Set the limits below and turn them on." : "The agents are off. An administrator can turn them on."),
     h("h2", {}, "Jobs"), table(["Job", "Agent", "Started", "Cost", "State", ""], a.runs.map((r) => [h("div", {}, r.task.slice(0, 160), r.note && h("div", { className: "muted" }, r.note)), a.roles[r.role]?.label || r.role, when(r.created_at), dollars(r.spent), status(r.status), action("Open", () => agentJob(r.id))]), "No jobs yet."),

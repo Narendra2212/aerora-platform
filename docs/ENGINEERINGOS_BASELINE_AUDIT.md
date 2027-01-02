@@ -1,5 +1,20 @@
 # EngineeringOS baseline audit
 
+> This is the state **before** the implementation, kept as a record. See [implementation status](ENGINEERINGOS_IMPLEMENTATION_STATUS.md) for today.
+
+## Second audit, 2027-01-02, revision `cb11724`
+
+126 tests passed. These defects of the first supervisor were shown with a script, and are fixed:
+
+1. Asking for a review moved an `unknown` task on, without reconciliation.
+2. A rejected review could be decided again.
+3. A `started` event went past unfinished dependencies.
+4. A task over its budget went back into the queue.
+5. The same agent could claim a task twice.
+6. An event ID that another task had used was dropped without a message.
+7. The `X-Agent` header could claim to be a specialist and verify work.
+8. A dead monitor was still shown as running.
+
 **Audit date:** 2027-01-01
 **Repository:** `Narendra2212/aerora-platform`
 **Audited revision:** `1ae6596de19c777ed7812c3346aa3b868851eb30` (`main`, shallow checkout)

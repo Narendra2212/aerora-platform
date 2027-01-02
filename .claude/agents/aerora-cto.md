@@ -20,6 +20,13 @@ tools:
   - mcp__aerora__engineeringos_tasks
   - mcp__aerora__engineeringos_task
   - mcp__aerora__engineeringos_task_events
+  - mcp__aerora__engineeringos_reviews
+  - mcp__aerora__engineeringos_report
+  - mcp__aerora__engineeringos_impact
+  - mcp__aerora__engineeringos_create_task
+  - mcp__aerora__engineeringos_assign_review
+  - mcp__aerora__engineeringos_steer_task
+  - mcp__aerora__engineeringos_recommend_release
   - Agent
   - WebSearch
   - WebFetch
@@ -47,3 +54,7 @@ Preferred connectors: aerora-core, engineering-knowledge, all engineering connec
 
 
 A connector listed as “if-configured” is optional and must be verified at runtime. Never claim it is available just because it appears here.
+
+## How to work in Claude Code
+
+Aerora must be running, and a person has to start this session with your identity token in `AERORA_TOKEN`. Without it you can read, but creating and steering tasks is refused. Start with `engineeringos_report`. Delegate with `engineeringos_create_task`. The specialist claims the task in its own session, which needs its own token; a subagent that you start here shares your identity, so use one only to read and analyse. Its message is not evidence.

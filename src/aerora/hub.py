@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -16,12 +17,18 @@ from mcp.client.stdio import stdio_client
 from mcp.client.streamable_http import create_mcp_http_client, streamable_http_client
 from mcp.types import CONNECTION_CLOSED, REQUEST_TIMEOUT
 
-from .policy import classify
+from .policy import classify, effective
 from .store import RuleError, Store, is_human, now
 
 START_TIMEOUT = 60
 MAX_RESULT = 200_000
 LOCAL = "aerora"  # the platform's own workflows, see workflows.py
+
+
+def expand(text: str, workspace: Path) -> str:
+    python = sys.executable if not getattr(sys, "frozen", False) else (shutil.which("python") or "python")
+    text = text.replace("${workspace}", str(workspace)).replace("${python}", python)
+    return os.path.expandvars(text)
 
 
 class Connector:
@@ -35,6 +42,18 @@ class Connector:
         self._lifecycle = asyncio.Lock()
         self.busy = asyncio.Lock()  # CAD and MATLAB sessions are stateful: one call at a time
 
+    def missing(self) -> str:
+        """What is plainly not there on this computer, without starting anything. Nothing missing does not mean that it works."""
+        cfg = self.cfg
+        if cfg.get("url"):
+            return f"The {cfg['token_env']} environment variable is not set" if cfg.get("token_env") and not os.environ.get(cfg["token_env"]) else ""
+        if not cfg.get("command"):
+            return "No program or address is set for it"
+        if not shutil.which(command := self.expand(cfg["command"])):
+            return f"Program not found: {command}"
+        unset = [v for v in re.findall(r"%(\w+)%", " ".join(self.expand(a) for a in cfg.get("args", []))) if v not in os.environ]
+        return f"The {unset[0]} environment variable is not set" if unset else ""
+
     @asynccontextmanager
     async def _transport(self):
         cfg = self.cfg
@@ -47,6 +66,8 @@ class Connector:
                 async with streamable_http_client(cfg["url"], http_client=http) as streams:
                     yield streams[0], streams[1]
             return
+        if not cfg.get("command"):
+            raise RuleError(f"No program or address is set for {cfg['label']}. {cfg.get('setup', '')}".strip())
         command = self.expand(cfg["command"])
         if not shutil.which(command):
             raise RuleError(f"Program not found: {command}")
@@ -130,14 +151,28 @@ class Hub:
         self._tasks = {}
         self.guards = []  # callables(connector, tool, args) that raise RuleError to refuse a call
         self.on_event = lambda kind, run: None
+        self.authorizers = []  # callables(actor, connector, tool, args, risk, task_id) that raise RuleError to refuse a request
+        self.approval_checks = []  # callables(run) that raise RuleError when a stored call may no longer be approved
+        self.observers = []  # callables(run), told after each change of a run's status
         with store.tx():  # a call cut off by a crash may or may not have taken effect
             for r in store.rows("SELECT id FROM runs WHERE status='running'"):
                 self._finish(r["id"], "unknown", "The app closed while this was running. Check the tool before trying again.")
 
+    def _changed(self, rid):
+        """Tell the observers. One that fails must not change what happened to the call, so it is only logged."""
+        for observer in self.observers:
+            try:
+                observer(self.run(rid))
+            except Exception as e:  # noqa: BLE001
+                with self.store.tx():
+                    self.store.log("system", "observer-error", f"run-{rid}", {"error": f"{type(e).__name__}: {e}"[:300]})
+
     def expand(self, text: str) -> str:
-        python = sys.executable if not getattr(sys, "frozen", False) else (shutil.which("python") or "python")
-        text = text.replace("${workspace}", str(self.store.workspace)).replace("${python}", python)
-        return os.path.expandvars(text)
+        return expand(text, self.store.workspace)
+
+    def known(self) -> dict:
+        """Each connector's settings, with a function that says what is missing for it."""
+        return {cid: c.cfg | {"missing": getattr(c, "missing", lambda: "")} for cid, c in self.connectors.items()}
 
     def _connector(self, cid) -> Connector:
         if cid not in self.connectors:
@@ -157,10 +192,10 @@ class Hub:
         c = self._connector(cid)
         await c.start()
         return [{"name": t.name, "description": t.description or "", "input_schema": t.input_schema,
-                 "risk": classify(c.cfg.get("policy", {}), t.name, {})} for t in c.tools.values()]
+                 "risk": effective(c.cfg.get("policy", {}), t, {}, own=cid == LOCAL)} for t in c.tools.values()]
 
     # ---- calls -------------------------------------------------------------
-    async def request(self, actor, cid, tool, args=None, reason="") -> dict:
+    async def request(self, actor, cid, tool, args=None, reason="", task_id=None) -> dict:
         c, args = self._connector(cid), args or {}
         await c.start()
         if tool not in c.tools:
@@ -169,17 +204,20 @@ class Hub:
             jsonschema.validate(args, c.tools[tool].input_schema)
         except jsonschema.ValidationError as e:
             raise RuleError(f"Wrong input for {tool}: {e.message}") from None
-        risk = classify(c.cfg.get("policy", {}), tool, args)
+        risk = effective(c.cfg.get("policy", {}), c.tools[tool], args, own=cid == LOCAL)
         for guard in self.guards:
             guard(cid, tool, args)
         if risk == "deny":
             raise RuleError(f"{tool} is not allowed by the platform's policy")
+        for authorize in self.authorizers:
+            authorize(actor, cid, tool, args, risk, task_id)
         with self.store.tx():
             rid = self.store.db.execute(
-                "INSERT INTO runs(connector,tool,args,risk,status,reason,requested_by,created_at) VALUES(?,?,?,?,?,?,?,?)",
+                "INSERT INTO runs(connector,tool,args,risk,status,reason,requested_by,created_at,task_id) VALUES(?,?,?,?,?,?,?,?,?)",
                 (cid, tool, json.dumps(args, sort_keys=True), risk, "running" if risk == "read" else "pending",
-                 reason, actor, now())).lastrowid
-            self.store.log(actor, "request", f"run-{rid}", {"connector": cid, "tool": tool, "args": args, "risk": risk, "reason": reason})
+                 reason, actor, now(), task_id)).lastrowid
+            self.store.log(actor, "request", f"run-{rid}", {"connector": cid, "tool": tool, "args": args, "risk": risk, "reason": reason} | ({"task": task_id} if task_id else {}))
+        self._changed(rid)
         if risk == "read" and cid == LOCAL:
             self._spawn(rid)  # a workflow can take minutes, so the caller polls it
             await asyncio.wait([self._tasks[rid]], timeout=2)
@@ -213,17 +251,17 @@ class Hub:
     async def child(self, parent, cid, tool, args=None):
         """One step of an approved workflow. It is recorded, and any result but success raises."""
         c, args, run = self._connector(cid), args or {}, self.run(parent)
-        risk = classify(c.cfg.get("policy", {}), tool, args)
-        if risk == "deny":
-            raise RuleError(f"{tool} is not allowed by the platform's policy")
         await c.start()
         if tool not in c.tools:
             raise RuleError(f"{c.cfg['label']} has no tool '{tool}'")
+        risk = effective(c.cfg.get("policy", {}), c.tools[tool], args, own=cid == LOCAL)
+        if risk == "deny":
+            raise RuleError(f"{tool} is not allowed by the platform's policy")
         with self.store.tx():
             rid = self.store.db.execute(
-                "INSERT INTO runs(connector,tool,args,risk,status,reason,requested_by,decided_by,created_at) VALUES(?,?,?,?,'running',?,?,?,?)",
+                "INSERT INTO runs(connector,tool,args,risk,status,reason,requested_by,decided_by,created_at,task_id) VALUES(?,?,?,?,'running',?,?,?,?,?)",
                 (cid, tool, json.dumps(args, sort_keys=True), risk, f"Step of run {parent}", f"workflow:run-{parent}",
-                 run["decided_by"] or run["requested_by"], now())).lastrowid
+                 run["decided_by"] or run["requested_by"], now(), run["task_id"])).lastrowid
             self.store.log(f"workflow:run-{parent}", "request", f"run-{rid}", {"connector": cid, "tool": tool, "args": args, "risk": risk})
         text = await self._execute(rid)  # the full answer: the stored one may be cut
         done = self.run(rid)
@@ -263,9 +301,12 @@ class Hub:
                 raise RuleError(f"This call is already {run['status']}")
             if approve and run["risk"] == "critical" and confirm != run["tool"]:
                 raise RuleError(f"This is a critical action. Type {run['tool']} to confirm")
+            for check in self.approval_checks if approve else ():
+                check(run)
             self.store.db.execute("UPDATE runs SET status=?, decided_by=?, finished_at=? WHERE id=?",
                                   ("running" if approve else "rejected", actor, None if approve else now(), rid))
             self.store.log(actor, "approve" if approve else "reject", f"run-{rid}")
+        self._changed(rid)
         if approve:
             self._spawn(rid)
         return self.run(rid)
@@ -321,6 +362,7 @@ class Hub:
         with self.store.tx():
             self.store.db.execute("UPDATE runs SET status=?, result=?, finished_at=? WHERE id=?", (status, result, now(), rid))
             self.store.log("system", "finish", f"run-{rid}", {"status": status})
+        self._changed(rid)
         if status in ("failed", "unknown"):
             self.on_event(status, self.run(rid))
 
