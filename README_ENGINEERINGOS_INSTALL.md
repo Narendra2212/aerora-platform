@@ -35,7 +35,7 @@ claude --agent aerora-cto
 python scripts/engineering_agent_monitor.py --report
 ```
 
-To run the persistent task monitor outside the desktop application's lifetime, install the project and start `aerora-supervisor --workspace <repository>`. Configure your OS service manager if it must start after reboot. The desktop monitor waits on the same database lock and takes over when the standalone process exits.
+To run the persistent task monitor outside the desktop application's lifetime, install the project and start `aerora-supervisor --workspace <repository>`. On Windows, register a per-user logon task and its restart policy with `scripts/install_engineeringos_supervisor_task.ps1`; remove it with `scripts/uninstall_engineeringos_supervisor_task.ps1`. The desktop monitor and standalone task share a database lock and take over when the other process exits.
 
 An Aerora administrator can issue an agent-bound task token on the AI Agents page. It is shown once. Set `AERORA_TOKEN` to that value before launching a specialist session; task claim, heartbeat, event and evidence tools then act as that agent. The global CTO token cannot claim specialist tasks. Revoke a token on the AI Agents page if it is lost. The CTO's automatic subagent launch does not yet pass scoped tokens to children.
 
